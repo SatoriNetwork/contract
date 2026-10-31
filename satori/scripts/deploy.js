@@ -4,10 +4,18 @@
 // every wiring post-condition before returning. Mirrors test/next/splitFixture.js as the single source of
 // truth for the deploy sequence.
 //
+// PREREQUISITES, deployed on their own and NOT by this script. Do both before it
+// runs on a new chain:
+//   Coined           the Coined repo; pass its address as COINED_ADDRESS (or the
+//                    per-chain preset in deploy-lib). The Coined adapter needs it.
+//   PaymentChannels  scripts/deploy-payment-channels.js. Nothing here reads it, but
+//                    the Satori app's market expects it at its fixed CREATE2 address
+//                    on every chain (deployments/payment-channels.json).
+//
 // Config via env (all addresses must be real — the SatoriRewards constructor
 // rejects the old 0xdEaD/0xbEEF placeholders):
-//   GOVERNOR            the token's root: seeds ALL SIX token authority slots
-//                       (root, fee, upgrade, wiring, appoint, freeze). It is a
+//   GOVERNOR            the token's root: seeds ALL FIVE token authority slots
+//                       (root, upgrade, wiring, appoint, freeze). It is a
 //                       constructor argument, so it is in the token's CREATE2
 //                       address and is root of every copy anyone deploys on any
 //                       chain. On Base it must be the association's Safe (M02):
@@ -462,6 +470,7 @@ async function main() {
     saveBook();
     // The fee a Safe root lent above, checked before the first wiring write, so
     // a mismatch is fixed by editing ADAPTER_FEE and rerunning (the token is adopted).
+    while ((await ethers.provider.getCode(A.hub)) === "0x") await new Promise((r) => setTimeout(r, 2000));
     if ((await hub.STREAM_BURN()) !== ADAPTER_FEE) {
       throw new Error(`SatoriHub.STREAM_BURN is ${await hub.STREAM_BURN()}, not deploy.js's ADAPTER_FEE ${ADAPTER_FEE}; update ADAPTER_FEE`);
     }

@@ -146,7 +146,8 @@ async function main() {
   }
   // The token mints only through its `airdrop` pointer, so a table loaded into
   // any other contract (an abandoned one, say) can never be claimed.
-  if (door.toLowerCase() !== airdropAddr.toLowerCase()) {
+  // LOAD_BEFORE_POINTER: a replacement table, loaded whole before the token points at it.
+  if (door.toLowerCase() !== airdropAddr.toLowerCase() && !process.env.LOAD_BEFORE_POINTER) {
     console.error(`\n  REFUSING: token.airdrop is ${door}, not this contract; nothing loaded here can be claimed.\n`);
     process.exit(1);
   }

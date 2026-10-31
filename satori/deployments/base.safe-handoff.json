@@ -1,0 +1,63 @@
+{
+  "version": "1.0",
+  "chainId": "8453",
+  "createdAt": 1793418306468,
+  "meta": {
+    "name": "Satori handoff: every token slot to its holder",
+    "description": "setUpgradeAuthority(0xaCEa49E019ae0c5f3AC8BF2018CdCCAF245f17E6); setWiringAuthority(0xaCEa49E019ae0c5f3AC8BF2018CdCCAF245f17E6); setAppointAuthority(0xaCEa49E019ae0c5f3AC8BF2018CdCCAF245f17E6); setFreezeAuthority(0xaCEa49E019ae0c5f3AC8BF2018CdCCAF245f17E6); setRootAuthority(0xaCEa49E019ae0c5f3AC8BF2018CdCCAF245f17E6); lockVoteGovernor.transferProposer(0xaCEa49E019ae0c5f3AC8BF2018CdCCAF245f17E6); transfer(0x9d84b3d7A30b895E48142222F2069b20484fBe66, 719.627617037548795854 SATORI)",
+    "txBuilderVersion": "1.16.5",
+    "createdFromSafeAddress": "0x18DDEA3eE56a24aCF0745d588C178b7C5Cbdb4c5",
+    "checksum": "0xdf9551eaa94b154bfce0071b5a7984de651b68d73c3b0ad1ec70bf65d29864d3"
+  },
+  "transactions": [
+    {
+      "to": "0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17",
+      "value": "0",
+      "data": "0x48ee6395000000000000000000000000acea49e019ae0c5f3ac8bf2018cdccaf245f17e6",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17",
+      "value": "0",
+      "data": "0x1d8f3d7e000000000000000000000000acea49e019ae0c5f3ac8bf2018cdccaf245f17e6",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17",
+      "value": "0",
+      "data": "0xdbbe2612000000000000000000000000acea49e019ae0c5f3ac8bf2018cdccaf245f17e6",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17",
+      "value": "0",
+      "data": "0xa770f159000000000000000000000000acea49e019ae0c5f3ac8bf2018cdccaf245f17e6",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17",
+      "value": "0",
+      "data": "0x127c0bca000000000000000000000000acea49e019ae0c5f3ac8bf2018cdccaf245f17e6",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0xead64278F8F8f921b267053B43de9816357Db517",
+      "value": "0",
+      "data": "0xaeb590fc000000000000000000000000acea49e019ae0c5f3ac8bf2018cdccaf245f17e6",
+      "contractMethod": null,
+      "contractInputsValues": null
+    },
+    {
+      "to": "0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17",
+      "value": "0",
+      "data": "0xa9059cbb0000000000000000000000009d84b3d7a30b895e48142222f2069b20484fbe6600000000000000000000000000000000000000000000002702d6e0f1f3f037ce",
+      "contractMethod": null,
+      "contractInputsValues": null
+    }
+  ]
+}

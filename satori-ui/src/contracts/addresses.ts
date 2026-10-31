@@ -241,19 +241,19 @@ const CHAINS: Record<number, ChainConfig> = {
   // Infura / QuickNode endpoint at the front later for higher throughput.
   [PROD_CHAIN_ID]: {
     chainName: 'Base',
-    // TODO: set all of these from scripts/deploy.js output (deployments/base.json).
-    token: '0x0000000000000000000000000000000000000000',
-    airdrop: '0x0000000000000000000000000000000000000000',
-    engine: '0x0000000000000000000000000000000000000000',
-    hub: '0x0000000000000000000000000000000000000000',
-    registry: '0x0000000000000000000000000000000000000000',
-    voting: '0x0000000000000000000000000000000000000000',
-    rewards: '0x0000000000000000000000000000000000000000',
-    // TODO: set from deploy output (or read hub.satoriGames()/satoriBounties()).
-    games: '0x0000000000000000000000000000000000000000',
-    bounties: '0x0000000000000000000000000000000000000000',
-    merkle: '0x0000000000000000000000000000000000000000', // TODO: set from deploy (hub.satoriMerkle())
-    lens: '0x0000000000000000000000000000000000000000',
+    deploymentRound: 20757, // pinned to satori/deployments/base.json
+    holderGovernor: '0x8D443E43fcf0900Ac19f0C1335eA0D53c6dA406e',
+    token: '0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17',
+    airdrop: '0xD08c6BB90b3Fc96484E51E4BA9a373E15C83C28E',
+    engine: '0x433aBc7877F37560c50238a09F8F3CA207664e12',
+    hub: '0x195083eE270ad89459e8dbF2d40fDFc85fb21327',
+    registry: '0x0917659Fb65192B342A0Baf95b25E61Fc71a76F7',
+    voting: '0xFB38672549c2a7734B562FD83C90B4Ce86Bcd992',
+    rewards: '0x965bcCAF7ac896ba5a8FD57d5E9Dc1F044792Be4',
+    games: '0xda8f3D153bb620EF676a10EF331B9B3Db4348f81',
+    bounties: '0x7795FdEd64106360db5F9fccdfAe7ceE798E3c48',
+    merkle: '0x8d2EcABbDd72C427A62ECe45E30a75B41Eb71E9B',
+    lens: '0x5a81cd45D6832CD6f2b4Ef53694ea07431c96DD5',
     multicall: '0xcA11bde05977b3631167028862bE2a173976CA11', // Multicall3 — same address on every EVM chain
     rpcUrls: [
       'https://mainnet.base.org',
@@ -263,7 +263,15 @@ const CHAINS: Record<number, ChainConfig> = {
     ],
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     blockExplorerUrls: ['https://basescan.org'],
-    // TODO: set to the deployed satori-indexer URL alongside the addresses.
+    indexerUrl: 'https://games.satorinet.io/api',
+    relayerUrl: 'https://games.satorinet.io/relayer',
+    coinedIndexerUrl: 'https://coined.satorinet.io/idx',
+    // A (top, = the token's immutable platformFeeRecipient), then C and B.
+    splitters: [
+      '0xA581888a5C1ADd87070186311526660F0952fC7b',
+      '0xb11d4B4fc09806F6ED263B962B3265473104dF83',
+      '0xbE711E1677D2F4e917e45B249662806F882ABBf5',
+    ],
   },
 };
 

@@ -1,0 +1,65 @@
+# The TEST environment (Base Sepolia, D8): a separate copy of the dapp stack, on
+# this box only because the dev box has no public web port. Nothing here touches
+# the main stack in /root/satori-dapp. Reached at test-games.satorinet.io (dapp,
+# /api, /relayer) and test-app.satorinet.io (the Satori app) through nginx-proxy.
+name: satori-test
+services:
+  satori-test-indexer:
+    image: satori-indexer:test
+    container_name: satori-test-indexer
+    restart: unless-stopped
+    environment:
+      RPC_URL: ${RPC_URL:?}
+      TOKEN_ADDRESS: ${TOKEN_ADDRESS:?}
+      ENGINE_ADDRESS: ${ENGINE_ADDRESS:?}
+      REWARDS_ADDRESS: ${REWARDS_ADDRESS:?}
+      HUB_ADDRESS: ${HUB_ADDRESS:-}
+      BOUNTIES_ADDRESS: ${BOUNTIES_ADDRESS:?}
+      REGISTRY_ADDRESS: ${REGISTRY_ADDRESS:-}
+      GAMES_ADDRESS: ${GAMES_ADDRESS:-}
+      VOTING_ADDRESS: ${VOTING_ADDRESS:-}
+      START_BLOCK: ${START_BLOCK:-}
+      CHUNK_SIZE: ${CHUNK_SIZE:-190}
+      POLL_MS: ${POLL_MS:-6000}
+    volumes:
+      - indexer-data:/data
+    networks: [central-lite_default]
+
+  satori-test-relayer:
+    image: satori-gasless-relayer:test
+    container_name: satori-test-relayer
+    restart: unless-stopped
+    environment:
+      RPC_URL: ${RPC_URL:?}
+      CHAIN_ID: ${CHAIN_ID:?}
+      HUB_ADDRESS: ${HUB_ADDRESS:?}
+      TOKEN_ADDRESS: ${TOKEN_ADDRESS:?}
+      RELAYER_PRIVATE_KEY: ${RELAYER_PRIVATE_KEY:?}
+      MIN_RELAYER_ETH: ${MIN_RELAYER_ETH:-0.002}
+      QUOTE_TTL_SECONDS: ${QUOTE_TTL_SECONDS:-300}
+      RATE_LIMIT_PER_MINUTE: ${RELAYER_RATE_LIMIT:-30}
+      CORS_ORIGINS: ${RELAYER_CORS_ORIGINS:-*}
+      FEE_FILE: /fees/fees.json
+    volumes:
+      - ./fees.json:/fees/fees.json:ro
+    networks: [central-lite_default]
+
+  satori-test-app:
+    image: satori-neuron:test
+    container_name: satori-test-app
+    restart: unless-stopped
+    networks: [central-lite_default]
+
+  satori-test-ui:
+    image: satori-ui:test
+    container_name: satori-test-ui
+    restart: unless-stopped
+    networks: [central-lite_default]
+
+volumes:
+  indexer-data:
+    name: satori-test_indexer-data
+
+networks:
+  central-lite_default:
+    external: true

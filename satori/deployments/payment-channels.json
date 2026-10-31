@@ -5,6 +5,10 @@
   "salt": "0x28e0bdb62fb68642ad82368d8559dcd91e1a7a8b3c8448f0e69a0aaa0b2fc910",
   "initCodeHash": "0xd3b7d429d1ae9a2a6f9bfbe69f3ea52c374a8272da6552878cb0c9a9331f03dd",
   "chains": {
+    "8453": {
+      "tx": "0x34dafaa8c19f39d42d24828d0e4b36a901f0a111811c40d6ef728c89093508d7",
+      "block": 53333651
+    },
     "84532": {
       "tx": "0x61324d1424d8d9e35e837ecf9adf4a49292d4e53ccd209974d57075e5194b6fb",
       "block": 50199562

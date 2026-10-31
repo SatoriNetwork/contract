@@ -9,7 +9,8 @@ const SATORI = path.resolve(__dirname, "../../.."); // the Satori repos, side by
 const KEYS = ["token", "merkle", "airdrop", "rewards", "engine", "games", "registry", "hub", "lens", "voting"];
 const APPS = [
   { name: "central (the Satori Network)", file: "central/src/services/base_config.py", branch: "base-upgrade" },
-  { name: "the Satori app", file: "satori/src/chain/config.js", branch: "main" },
+  // One branch, both chains: mainnet's addresses have their own file.
+  { name: "the Satori app", file: "satori/src/chain/config.js", base: "satori/src/chain/mainnet.js", branch: "main" },
   { name: "Satori Lite", file: "neuron/neuron-lite/satorineuron/base_config.py", branch: "base-upgrade" },
 ];
 
@@ -38,12 +39,13 @@ function main() {
   console.log(`book: deployments/${network}.json`);
   let off = 0;
   for (const app of APPS) {
-    const file = path.join(SATORI, app.file);
-    if (!fs.existsSync(file)) { console.log(`  ${app.name}: ${app.file} not found, skipped`); continue; }
+    const appFile = (network === "base" && app.base) || app.file;
+    const file = path.join(SATORI, appFile);
+    if (!fs.existsSync(file)) { console.log(`  ${app.name}: ${appFile} not found, skipped`); continue; }
     const { text, changed } = repoint(fs.readFileSync(file, "utf8"), book);
     if (!changed.length) { console.log(`  ${app.name}: on the book`); continue; }
     off++;
-    console.log(`  ${app.name} (${app.file}, branch ${app.branch}):`);
+    console.log(`  ${app.name} (${appFile}, branch ${app.branch}):`);
     for (const c of changed) console.log(`    ${c}`);
     if (!check) fs.writeFileSync(file, text);
   }

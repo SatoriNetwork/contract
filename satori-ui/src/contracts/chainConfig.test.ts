@@ -23,11 +23,11 @@
 // on every `npx hardhat node` restart for no safety gained.
 import fs from 'fs';
 import path from 'path';
-import { getChainConfig, TESTNET_CHAIN_ID } from './addresses';
+import { getChainConfig, PROD_CHAIN_ID, TESTNET_CHAIN_ID } from './addresses';
 
 const BOOKS: Array<{ chainId: number; file: string; label: string }> = [
   { chainId: TESTNET_CHAIN_ID, file: 'baseSepolia.json', label: 'Base Sepolia' },
-  // Add mainnet here the moment satori/deployments/base.json exists.
+  { chainId: PROD_CHAIN_ID, file: 'base.json', label: 'Base mainnet' },
 ];
 
 const DEPLOYMENTS = path.join(__dirname, '..', '..', '..', 'satori', 'deployments');
