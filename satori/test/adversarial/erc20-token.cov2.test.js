@@ -169,46 +169,48 @@ describe("[adversarial-cov2] erc20-token (round 2 — med gaps)", function () {
   });
 
   // ---------------------------------------------------------------------
-  // Token-level lock hooks (lockUntilNextRound / lockUntilUndelegation) are
-  // strictly rewards-gated.
+  // Nobody can lock a wallet.
   //
-  // These hooks write the very `lockedUntil` field that the transfer gate
-  // enforces. If their access gate regressed, anyone could permanently freeze
-  // (LOCKED_UNTIL_UNDELEGATION) any victim's balance — a pure griefing DoS.
-  // The cov suite drives them only through the legitimate rewards path and
-  // never asserts the unauthorized-caller revert at the token boundary.
+  // The token's `setLock` writes the very field the transfer gate enforces. It
+  // answers only to the token's controller, which is SatoriController: that
+  // contract has no call that raises a lock, and the hub's lock hooks
+  // (lockUntilNextRound / lockUntilUndelegation) are gone. If any of this
+  // regressed, someone could freeze a victim's balance: a pure griefing DoS.
   // ---------------------------------------------------------------------
-  describe("lock hooks are rewards-only (no third-party freeze)", function () {
-    it("rejects every non-rewards caller and leaves the victim unlocked & transferable", async function () {
-      const { satori, token, rewards, voting, owner, signers } = await deploySatoriFixture();
+  describe("no caller can lock a wallet (no third-party freeze)", function () {
+    it("rejects every caller, the hub and rewards included, and leaves the victim unlocked & transferable", async function () {
+      const { satori, token, hub, rewards, voting, controller, owner, signers } = await deploySatoriFixture();
       const attacker = signers[6];
       const victim = signers[7];
+      const SENTINEL = await token.LOCK_INDEFINITE();
 
       // Fund the victim so a successful transfer is observable.
       await satori.transfer(victim.address, ethers.parseEther("10"));
       expect(await satori.lockedUntil(victim.address)).to.equal(0n);
 
-      // Arbitrary attacker cannot freeze the victim via either hook.
+      // The hub's lock hooks no longer exist.
+      expect(hub.interface.getFunction("lockUntilUndelegation")).to.equal(null);
+      expect(hub.interface.getFunction("lockUntilNextRound")).to.equal(null);
+
+      // Arbitrary attacker cannot freeze the victim at the token.
       await expect(
-        satori.connect(attacker).lockUntilUndelegation(victim.address)
-      ).to.be.revertedWithCustomError(satori, "Unauthorized");
-      await expect(
-        satori.connect(attacker).lockUntilNextRound(victim.address)
-      ).to.be.revertedWithCustomError(satori, "Unauthorized");
+        token.connect(attacker).setLock(victim.address, 0, SENTINEL)
+      ).to.be.revertedWithCustomError(token, "Unauthorized");
 
       // Even the deployer / admin holds no token-lock authority.
       await expect(
-        satori.connect(owner).lockUntilUndelegation(victim.address)
-      ).to.be.revertedWithCustomError(satori, "Unauthorized");
+        token.connect(owner).setLock(victim.address, 0, SENTINEL)
+      ).to.be.revertedWithCustomError(token, "Unauthorized");
 
-      // SatoriVoting (transfer-exempt elsewhere) is NOT the lock authority either.
-      const votingAddr = await voting.getAddress();
-      await impersonateAccount(votingAddr);
-      await setBalance(votingAddr, ethers.parseEther("10"));
-      const votingSigner = await ethers.getSigner(votingAddr);
-      await expect(
-        satori.connect(votingSigner).lockUntilUndelegation(victim.address)
-      ).to.be.revertedWithCustomError(satori, "Unauthorized");
+      // Neither do SatoriVoting, SatoriRewards or the hub itself.
+      for (const c of [voting, rewards, hub]) {
+        const addr = await c.getAddress();
+        await impersonateAccount(addr);
+        await setBalance(addr, ethers.parseEther("10"));
+        await expect(
+          token.connect(await ethers.getSigner(addr)).setLock(victim.address, 0, SENTINEL)
+        ).to.be.revertedWithCustomError(token, "Unauthorized");
+      }
 
       // Victim never got locked and can still transfer freely.
       expect(await satori.lockedUntil(victim.address)).to.equal(0n);
@@ -216,12 +218,16 @@ describe("[adversarial-cov2] erc20-token (round 2 — med gaps)", function () {
         satori.connect(victim).transfer(owner.address, ethers.parseEther("1"))
       ).to.not.be.reverted;
 
-      // Positive control: the wired rewards address CAN set the lock, proving
-      // the gate is the authority check (not an unconditional revert).
-      const rewardsSigner = await asRewards(rewards);
-      const SENTINEL = await token.LOCK_INDEFINITE();
-      await satori.connect(rewardsSigner).lockUntilUndelegation(victim.address);
+      // Positive control: the token's controller address CAN set the lock,
+      // proving the gate is the authority check (not an unconditional revert).
+      // SatoriController has no code path that does it; anyone can undo it.
+      const controllerAddr = await controller.getAddress();
+      await impersonateAccount(controllerAddr);
+      await setBalance(controllerAddr, ethers.parseEther("10"));
+      await token.connect(await ethers.getSigner(controllerAddr)).setLock(victim.address, 0, SENTINEL);
       expect(await satori.lockedUntil(victim.address)).to.equal(SENTINEL);
+      await controller.connect(attacker).unlock(victim.address);
+      expect(await satori.lockedUntil(victim.address)).to.equal(0n);
     });
   });
 });

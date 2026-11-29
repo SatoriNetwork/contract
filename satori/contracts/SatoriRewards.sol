@@ -20,6 +20,10 @@ interface ITokenLaneView {
     function generalAccrued() external view returns (uint256);
 }
 
+interface IEngineStill {
+    function stillBalance(address user) external view returns (uint256);
+}
+
 /**
  * @title SatoriRewards
  * @notice Manages reward calculation, claiming, and both delegation systems
@@ -885,27 +889,20 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
      */
     function bumpUnsettled(address user, uint256 round, uint256 count) external override onlyCore {
         _unsettledPredictionCount[user][uint32(round)] += count;
-        // Pin the predictor's own power ONCE per batch, before any of the batch's
-        // settles credit a reward: a win credited earlier in the batch would
-        // otherwise inflate the own power every later commit snapshots, and shrink
-        // the delegators' share of the later games (M13). Only a delegate needs it.
+        // Pin what the batch is made with ONCE, before any of its settles credit a
+        // reward: a win credited earlier in the batch would otherwise inflate the
+        // own power every later commit snapshots (M13). `_roundStake` is also what
+        // settle scales by: tokens that leave before the round ends stop counting.
         _flushPool(user);
-        if (_delegatePowerForRate[user] != 0) {
-            _batchOwnPower[user] = BatchOwnPower({
-                round: uint64(round),
-                power: uint128(_balanceOf(user) + unclaimedRewards[user])
-            });
+        uint256 own = _stillBalance(user) + unclaimedRewards[user];
+        uint256 power = own + _delegatePowerForRate[user];
+        if (power != 0) {
+            RoundStake storage rs = _roundStake[user][round];
+            rs.power = uint128(power);
+            rs.own = uint128(own);
         }
         // Global pending counter is bumped on `SatoriEngine._roundState[round]` by
         // the caller in the same predict transaction.
-    }
-
-    /// @dev The own power to snapshot for `user`'s commit in `round`: the batch's
-    ///      pinned value, or the live one when no batch pinned it this round.
-    function _ownPowerForCommit(address user, uint256 round) private view returns (uint128) {
-        BatchOwnPower storage b = _batchOwnPower[user];
-        if (b.round == round) return b.power;
-        return uint128(_balanceOf(user) + unclaimedRewards[user]);
     }
 
     /// @dev Commit body for `scorePrediction`: pure delegation-split
@@ -921,7 +918,6 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
         // Pin the round's gross at predict time, so a step that lands before the
         // round is scored cannot reach it through `_gameRoundAllocation`'s live fallback.
         _ensureRoundBudget(round);
-        _flushPool(user);
         // Delegation snapshot is per-(user, gameId, round). Stores predictor's
         // full ownPower (balance + unclaimed) and full inbound delegatedPower
         // (drives predictor/delegator split + rate accumulator). Per-stream
@@ -936,10 +932,16 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
         // the common no-delegators case. Predict-time attribution is unchanged:
         // delegators who arrive AFTER predict never share this prediction
         // either way.
-        uint256 delegatedPower = _delegatePowerForRate[user];
+        // The staked side as `bumpUnsettled` pinned it for the batch, not the live
+        // pool: a stake that leaves between two games of one batch (a game
+        // adapter's call out) is in `lostDel`, which settle takes off this
+        // figure. Read live after it left, it would be taken off twice, and the
+        // stakers who stayed credited more than the win funds.
+        RoundStake storage rs = _roundStake[user][round];
+        uint256 delegatedPower = uint256(rs.power) - rs.own;
         if (delegatedPower != 0) {
             SatoriTypes.PredictionDelegationInfo storage delInfo = predictionDelegationInfo[user][gameId][round];
-            delInfo.ownPower = _ownPowerForCommit(user, round);
+            delInfo.ownPower = rs.own;
             delInfo.delegatedPower = uint128(delegatedPower);
         }
         // Commit the per-direction total at predict time. The
@@ -1048,6 +1050,20 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
         // time. The caller (SatoriEngine._scorePreviousPrediction) re-derives the weight from
         // the Prediction struct; we trust the value rather than re-look it up.
         if (weight == 0) return;
+
+        // Held to the round's end: power that left before it (own tokens sent,
+        // staked-in tokens sent or unstaked) no longer counts. The round's totals
+        // keep the full weight, so the lost share is paid to nobody, as a wrong
+        // prediction's is.
+        {
+            RoundStake storage rs = _roundStake[user][round];
+            uint256 lost = uint256(rs.lostOwn) + rs.lostDel;
+            if (lost != 0) {
+                if (lost >= rs.power) return;
+                weight = weight * (rs.power - lost) / rs.power;
+                if (weight == 0) return;
+            }
+        }
 
         // Eager SATORI credit. Allocation and delegation split are per-game
         // (different games on the same stream have different vote weights
@@ -1197,11 +1213,20 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
             return (totalReward, 0, 0);
         }
 
-        uint128 delegatedPower = delInfo.delegatedPower;
+        // Each side less what left it before the round ended (`totalReward` is
+        // already scaled by the same amounts), so stakers who stayed are paid as
+        // if nobody had left.
+        uint256 delegatedPower = delInfo.delegatedPower;
         uint256 delegatedReward;
         {
-            uint256 totalPower = uint256(delInfo.ownPower) + uint256(delegatedPower);
-            delegatedReward = (totalReward * uint256(delegatedPower)) / totalPower;
+            RoundStake storage rs = _roundStake[user][round];
+            uint256 lostDel = rs.lostDel;
+            delegatedPower = delegatedPower > lostDel ? delegatedPower - lostDel : 0;
+            if (delegatedPower == 0) return (totalReward, 0, 0);
+            uint256 lostOwn = rs.lostOwn;
+            uint256 ownPower = delInfo.ownPower;
+            ownPower = ownPower > lostOwn ? ownPower - lostOwn : 0;
+            delegatedReward = (totalReward * delegatedPower) / (ownPower + delegatedPower);
         }
 
         {
@@ -1712,33 +1737,32 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
 
     // ========== Prediction Delegation Functions ==========
 
+    /// The token's transfer hook, by way of SatoriEngine.onTransfer, which passes
+    /// a side only if that wallet is marked participated (zero otherwise). Must not fail:
+    /// SatoriController lets the transfer through all the same, and a move that
+    /// went unrecorded could count twice. Keeps what has left a prediction made
+    /// this round, and a staker's stake in its predictor's pool.
     function syncPredictionDelegation(address from, address to, uint256 value) external override onlyCore {
         // A zero-value move changes nothing, and `transfer(victim, 0)` is free for
         // anyone, so it must not write a checkpoint or pending entry (M14).
         if (value == 0) return;
-        // Keeps the live delegatedPredictionPower in sync with delegator wallet
-        // changes so getPredictionPower (the view) reflects post-transfer state.
-        //
-        // For receipts (to-side), also schedules next-round activation: writes
-        // a per-delegator checkpoint at today+1 with the new effective balance,
-        // and bumps the delegate's pool pending bucket. The rate pool itself
-        // is NOT bumped here — same-day predictions still see the pre-receipt
-        // pool, preserving the same-round invariant that pool == Σ effective.
-        //
-        // Sender side: the send-lock in SatoriToken._update blocks transfers
-        // while a user is delegated, so the from-side branch should not be
-        // reachable in practice. Kept for defense-in-depth.
+        uint24 today = uint24(_currentRound());
+
         if (from != address(0)) {
-            address predDelegate = predictionDelegateInfo[from].delegate;
-            if (predDelegate != address(0)) {
-                uint96 had = predictionDelegateInfo[predDelegate].power;
-                uint96 left = had > value ? had - uint96(value) : 0;
-                predictionDelegateInfo[predDelegate].power = left;
-                emit DelegatePowerSynced(predDelegate, from, value, uint24(_currentRound()), left);
+            uint256 bal = _balanceOf(from);
+            RoundStake storage rs = _roundStake[from][today];
+            if (rs.power != 0) {
+                uint256 backing = bal + unclaimedRewards[from];
+                if (backing < rs.own && rs.own - backing > rs.lostOwn) rs.lostOwn = uint128(rs.own - backing);
             }
+            _stakerSent(from, bal, today);
         }
 
         if (to != address(0)) {
+            // Receipts to a staker count from the NEXT round: a checkpoint at
+            // today+1 and the predictor's pending bucket. The rate pool itself
+            // is not bumped, so same-day predictions still see the pre-receipt
+            // pool and pool == Σ effective holds.
             address predDelegate = predictionDelegateInfo[to].delegate;
             if (predDelegate != address(0)) {
                 PredictionDelegate storage di = predictionDelegateInfo[predDelegate];
@@ -1749,7 +1773,6 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
                 // Flush any prior pending so the bucket only holds today+1
                 // activations after this call.
                 _flushPool(predDelegate);
-                uint24 today = uint24(_currentRound());
                 uint24 activation = today + 1;
 
                 Pending storage pend = _delegatePoolPending[predDelegate];
@@ -1784,6 +1807,55 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
                 emit DelegatePowerSynced(predDelegate, to, value, activation, newPower);
             }
         }
+    }
+
+    /// A staker's balance fell to `bal`. Its stake is the LOWEST balance of the
+    /// round: what counts today drops at once (pool, today's checkpoint), what
+    /// was waiting for tomorrow drops first (pending bucket, tomorrow's
+    /// checkpoint). The mirror of the receipt branch above; keep
+    /// pool == Σ effective and pending == Σ (recorded - effective) in step with it.
+    function _stakerSent(address from, uint256 bal, uint24 today) private {
+        address delegate = predictionDelegateInfo[from].delegate;
+        if (delegate == address(0)) return;
+        DelegationPeriod[] storage periods = _delegationPeriods[from];
+        DelegationPeriod storage p = periods[periods.length - 1];
+        Checkpoint[] storage cps = p.checkpoints;
+        uint256 n = cps.length;
+        uint256 recorded = n > 0 ? uint256(cps[n - 1].value) : p.startBalance;
+        // Only tokens the hook never booked left.
+        if (bal >= recorded) return;
+
+        _flushPool(delegate);
+        uint256 eff = _lookupBalanceAt(p, today);
+        uint256 newEff = bal < eff ? bal : eff;
+
+        PredictionDelegate storage di = predictionDelegateInfo[delegate];
+        uint256 gone = recorded - bal;
+        di.power = uint96(di.power > gone ? di.power - gone : 0);
+
+        if (n > 0 && cps[n - 1].round > today) {
+            Pending storage pend = _delegatePoolPending[delegate];
+            pend.amount = uint224(uint256(pend.amount) - ((recorded - eff) - (bal - newEff)));
+            if (pend.amount == 0) pend.activationRound = 0;
+            cps.pop();
+        }
+        if (newEff != eff) {
+            _delegatePowerForRate[delegate] -= eff - newEff;
+            _writeCheckpoint(cps, today, newEff);
+            // The predictor already predicted this round with it.
+            RoundStake storage rs = _roundStake[delegate][today];
+            if (rs.power != 0) rs.lostDel += uint128(eff - newEff);
+        }
+        if (bal != newEff) _writeCheckpoint(cps, today + 1, bal);
+        emit DelegatePowerSynced(delegate, from, gone, today, di.power);
+    }
+
+    /// The part of a wallet's balance that counts as power: the lowest it has
+    /// been this round, nothing for a wallet not marked participated
+    /// (SatoriEngine.stillBalance). `virtual` for the test harness only
+    /// (mocks/RewardsInstantStill.sol).
+    function _stillBalance(address user) internal view virtual returns (uint256) {
+        return IEngineStill(satoriEngine).stillBalance(user);
     }
 
     /// @dev NOTE (audit F68 — accepted, working-as-intended liveness). A prediction
@@ -1849,6 +1921,9 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
                     // exactly what the rate pool currently reflects from them.
                     uint256 effectiveAtToday = _lookupBalanceAt(active, today);
                     _delegatePowerForRate[previousDelegate] -= effectiveAtToday;
+                    // A predictor that already predicted this round did so with it.
+                    RoundStake storage rs = _roundStake[previousDelegate][today];
+                    if (rs.power != 0) rs.lostDel += uint128(effectiveAtToday);
 
                     // If this delegator has a future cp (cp(today+1) by
                     // construction), its delta is sitting in pool pending —
@@ -1875,16 +1950,6 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
         if (delegate != address(0)) {
             // Self-delegation was normalized to address(0) above, so reaching
             // here means delegate is a genuinely different address.
-            //
-            // Mark the DELEGATOR (not the delegate) as a participant here — the
-            // single chokepoint both SatoriHub.delegatePredictionPower and
-            // burnForVote's internal re-delegation pass through, so both mark
-            // identically. A delegator's balance receipts must re-book onto the
-            // delegate's pool, which is exactly what the transfer hook does; a
-            // delegate's own balance is read live, so it needs no mark. The
-            // symmetric clear is in the undelegate branch below.
-            ISatoriCore(satoriCore).markParticipated(delegator);
-
             _flushPool(delegate);
 
             PredictionDelegate storage di = predictionDelegateInfo[delegate];
@@ -1901,51 +1966,43 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
             p.endRound = 0;
             p.nextClaimRound = today;
 
+            // What counts NOW is what was still this round, and only if the
+            // delegate has not predicted yet; the rest counts from today+1,
+            // exactly like a mid-round receipt (syncPredictionDelegation).
+            //
             // OVER-MINT GUARD (audit H1). If the delegate has ALREADY predicted
             // this round, that prediction's split snapshot (`delegatedPower =
             // _delegatePowerForRate` at predict time) is frozen and EXCLUDES this
             // delegator. Activating immediately would let this delegator collect
             // round `today`'s delegator rate against a denominator that never
-            // counted them — a phantom mint (the inverse of the intended
-            // undelegate-mid-round forfeit). In that case DEFER to today+1, exactly
-            // like a mid-round balance increase (syncPredictionDelegation): the
-            // pool and the period's effective balance both activate next round, the
-            // first round whose snapshot includes this delegator. Otherwise (the
-            // delegate has NOT predicted yet) activate immediately, so a delegation
-            // made BEFORE the prediction is correctly in that round's snapshot —
-            // the common, documented case. `_unsettledPredictionCount[delegate]
+            // counted them — a phantom mint. `_unsettledPredictionCount[delegate]
             // [today] > 0` iff the delegate predicted this round: the engine never
             // finalizes a prediction inside its own round (SatoriEngine.
             // _scorePreviousPrediction, _scoreAdapterPrediction), so the count can
-            // only have grown;
-            // `_flushPool(delegate)` above already folded any DUE pending, so a
-            // non-zero pending here is this round's today+1 bucket.
+            // only have grown; `_flushPool(delegate)` above already folded any DUE
+            // pending, so a non-zero pending here is this round's today+1 bucket.
+            uint256 nowPart = 0;
+            if (_unsettledPredictionCount[delegate][uint32(today)] == 0) {
+                nowPart = _stillBalance(delegator);
+                if (nowPart > power) nowPart = power;
+            }
+            if (nowPart != 0) {
+                _delegatePowerForRate[delegate] += nowPart;
+                p.startBalance = nowPart;
+            }
             uint24 activation = today;
-            if (_unsettledPredictionCount[delegate][uint32(today)] > 0) {
+            if (nowPart != power) {
                 activation = today + 1;
                 Pending storage pend = _delegatePoolPending[delegate];
                 if (pend.activationRound == activation) {
-                    pend.amount = uint224(uint256(pend.amount) + power);
+                    pend.amount = uint224(uint256(pend.amount) + (power - nowPart));
                 } else {
-                    pend.amount = uint224(power);
+                    pend.amount = uint224(power - nowPart);
                     pend.activationRound = activation;
                 }
-                p.startBalance = 0;
                 _writeCheckpoint(p.checkpoints, activation, power);
-            } else {
-                _delegatePowerForRate[delegate] += power;
-                p.startBalance = power;
             }
-
-            ISatoriCore(satoriCore).lockUntilUndelegation(delegator);
             emit PredictionDelegated(delegator, delegate, power, activation, newPower);
-        } else {
-            // No longer a delegator: clear the transfer-hook gate, symmetric with
-            // the mark above. burnForVote undelegates here mid-flow and the caller
-            // is genuinely out of the pool for the burn (that is why it undelegates
-            // first), so clearing now is correct; its step-3 re-delegation re-marks.
-            ISatoriCore(satoriCore).unmarkParticipated(delegator);
-            ISatoriCore(satoriCore).lockUntilNextRound(delegator);
         }
     }
 
@@ -1980,7 +2037,7 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
         if (pend.activationRound != 0 && _currentRound() >= pend.activationRound) {
             inbound += uint256(pend.amount);
         }
-        return _balanceOf(user)
+        return _stillBalance(user)
              + unclaimedRewards[user]
              + inbound;
     }
@@ -2058,6 +2115,7 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
         uint64 round;
         uint128 power;
     }
+    /// Retired (roundStake holds the batch's own power). Never reuse the slot.
     mapping(address => BatchOwnPower) private _batchOwnPower;
 
     /// @notice The SATORI the hub burns for registering a community stream or game
@@ -2103,6 +2161,17 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
     /// Upgrade authority = the token's upgrade authority (same key as the engine).
     /// Compile-time identity — pinned by SatoriUUPS.upgradeTo so only another
     /// SatoriRewards implementation can ever be installed here.
+    /// What a wallet's prediction batch in a round was made with (`power`, of
+    /// which `own` is its still balance plus unclaimed), and how much of each
+    /// side has left before the round ended. Appended.
+    struct RoundStake {
+        uint128 power;
+        uint128 own;
+        uint128 lostOwn;
+        uint128 lostDel;
+    }
+    mapping(address => mapping(uint256 => RoundStake)) private _roundStake;
+
     function _contractId() internal pure override returns (bytes32) {
         return keccak256("satori.impl.SatoriRewards");
     }

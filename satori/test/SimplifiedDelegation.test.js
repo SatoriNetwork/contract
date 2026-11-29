@@ -77,32 +77,29 @@ describe("Simplified Delegation Model", function () {
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(bob.address);
 
       // Alice undelegates by delegating to address(0)
-      const currentRound = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
-      // Alice is locked from prediction until next round after undelegation
+      // Alice is not transfer-locked after undelegation
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n); // Locked until next round
+      expect(lockedUntil).to.equal(0);
     });
   });
 
   describe("Self-Delegation Normalizes to Undelegated", function () {
     it("Self-delegation behaves identically to undelegating via address(0)", async function () {
-      const currentRound = await satori.getCurrentRound();
-
       // Alice "self-delegates" — normalized to address(0).
       await satori.connect(alice).delegatePredictionPower(alice.address);
 
       // Storage matches address(0)-undelegate.
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
-      // Lock matches address(0)-undelegate (next-round, not max).
+      // No transfer lock, as for an address(0)-undelegate.
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
+      expect(lockedUntil).to.equal(0);
     });
 
-    it("Self-delegated input does not block predicting next round", async function () {
+    it("Self-delegated input by a wallet that was not delegated does not block predicting", async function () {
       // Setup: Bob delegates to Alice, then Alice "self-delegates" (= undelegate).
       await satori.connect(bob).delegatePredictionPower(alice.address);
       await satori.connect(alice).delegatePredictionPower(alice.address);
@@ -111,14 +108,13 @@ describe("Simplified Delegation Model", function () {
       const alicePower = await rewards.getPredictionPower(alice.address);
       expect(alicePower).to.equal(ethers.parseEther("200"));
 
-      // Same-round predict is blocked by the next-round lock — but with the
-      // "Locked" message, NOT "Delegated".
+      // Alice was never delegated, so nothing was unstaked and the same-round
+      // predict goes through.
       await registry.setValue(streamId, 1000);
-      await expect(
-        satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }])
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
+      expect(await satori.predictedStreamsCount(alice.address, await satori.getCurrentRound())).to.equal(1);
 
-      // Next round, the lock has expired and predict goes through.
+      // Next round, predict goes through again.
       await time.increase(86400);
       await registry.setValue(streamId, 1100);
       await expect(satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]))
@@ -129,13 +125,12 @@ describe("Simplified Delegation Model", function () {
   describe("Security Checks with Simplified Model", function () {
     it("Should prevent initial delegation after prediction", async function () {
       // Alice predicts first
-      const currentRound = await satori.getCurrentRound();
       await registry.setValue(streamId, 1000);
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
 
-      // Alice is locked from prediction until next round
+      // Alice is not transfer-locked; having predicted this round is what stops her
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n); // Locked until next round
+      expect(lockedUntil).to.equal(0);
 
       // Alice cannot delegate to Bob (or anyone)
       await expect(
@@ -168,7 +163,6 @@ describe("Simplified Delegation Model", function () {
       await satori.connect(alice).delegatePredictionPower(bob.address);
 
       // Bob predicts with Alice's power
-      const currentRound = await satori.getCurrentRound();
       await registry.setValue(streamId, 1000);
       await satori.connect(bob).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
 
@@ -178,9 +172,9 @@ describe("Simplified Delegation Model", function () {
       // Verify undelegation succeeded
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
-      // Alice is locked from prediction until next round
+      // Alice is not transfer-locked
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n); // Locked until next round
+      expect(lockedUntil).to.equal(0);
     });
 
     it("Should allow switching if current delegate hasn't predicted", async function () {
@@ -322,15 +316,16 @@ describe("Simplified Delegation Model", function () {
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
       // Alice "undelegates" again - should work without issue
-      const currentRound = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
       // Still undelegated
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
-      // Alice gets locked from prediction until next round (standard undelegation lock)
+      // No lock, and nothing was unstaked, so she can still predict this round
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n); // Locked until next round
+      expect(lockedUntil).to.equal(0);
+      await registry.setValue(streamId, 1000);
+      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
     });
 
     it("Should handle rapid delegation switching correctly", async function () {

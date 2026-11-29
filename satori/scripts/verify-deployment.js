@@ -78,12 +78,13 @@ async function main() {
 
     // The wiring ring: every child knows the hub and the engine, and the hub
     // knows every child. A single broken edge here bricks a lane.
-    ["token.controller == hub",       async () => eq(await token.controller(), A.hub)],
+    // A book from before SatoriController has no `controller`: the hub was it.
+    ["token.controller == controller", async () => eq(await token.controller(), A.controller ?? A.hub)],
     // The airdrop lane: the token's pointer is the only door and it points at
     // the book's SatoriAirdrop, which points back. No proxy on either side.
     ["token.airdrop == airdrop",      async () => eq(await token.airdrop(), A.airdrop)],
     ["airdrop.token == token",        async () => eq(await airdrop.token(), A.token)],
-    ["token.hook == hub",             async () => eq(await token.hook(), A.hub)],
+    ["token.hook == controller",      async () => eq(await token.hook(), A.controller ?? A.hub)],
     ["voting.satoriCore == hub",      async () => eq(await voting.satoriCore(), A.hub)],
     ["voting.satoriEngine == engine", async () => eq(await voting.satoriEngine(), A.engine)],
     ["voting.satoriToken == token",   async () => eq(await voting.satoriToken(), A.token)],
@@ -104,16 +105,7 @@ async function main() {
       ["holderGovernor.TOKEN == token", async () =>
         eq(await (await ethers.getContractAt("HistoricalBalanceGovernor", A.holderGovernor)).TOKEN(), A.token)],
     ] : []),
-    ...(A.lockVoteGovernor ? [
-      ["lockVoteGovernor.TOKEN == token", async () =>
-        eq(await (await ethers.getContractAt("LockVoteGovernor", A.lockVoteGovernor)).TOKEN(), A.token)],
-      ["lockVoteGovernor.HUB == hub", async () =>
-        eq(await (await ethers.getContractAt("LockVoteGovernor", A.lockVoteGovernor)).HUB(), A.hub)],
-      ["lockVoteGovernor.proposer is set (nonzero)", async () =>
-        (await (await ethers.getContractAt("LockVoteGovernor", A.lockVoteGovernor)).proposer()) !== ethers.ZeroAddress],
-      ["hub.voteLockGovernor == lockVoteGovernor", async () =>
-        eq(await hub.voteLockGovernor(), A.lockVoteGovernor)],
-    ] : []),
+
 
     // Proxy plumbing: each proxied contract runs the implementation the book
     // names. A mismatch means someone upgraded and the book was not updated,

@@ -4,7 +4,7 @@
  * This test suite covers critical attack vectors related to delegation mechanics.
  * These tests are essential for security as they verify that:
  * 1. Delegated power cannot be double-used through delegation switching
- * 2. Locks prevent unauthorized transfers
+ * 2. Tokens a delegator sends away stop counting for its delegate at once
  * 3. Delegation state transitions are properly protected
  * 4. Circular delegation is prevented
  * 5. Snapshot mechanics work correctly
@@ -13,14 +13,14 @@
  * - Delegation is a powerful feature that allows token holders to let others predict with their tokens
  * - Without proper protections, attackers could:
  *   a) Double-use tokens by switching delegation mid-round
- *   b) Escape locks by delegating then transferring
+ *   b) Keep tokens counting for a delegate after sending them away
  *   c) Create circular delegation loops that break accounting
  *   d) Manipulate prediction power snapshots
  *
  * ASSUMPTIONS:
  * - Test mode is enabled for rapid round advancement
  * - Platform fee address can be set for reward split testing
- * - ERC20 transfers respect lock mechanisms
+ * - Nobody is transfer-locked; the transfer hook keeps the delegate's pool in step
  */
 
 const { expect } = require("chai");
@@ -148,20 +148,21 @@ describe("Delegation Attack Vectors", function () {
     });
   });
 
-  describe("2. Lock Escape via Delegation", function () {
+  describe("2. Transfers While Delegated", function () {
     /**
-     * ATTACK: Try to transfer tokens while delegated to escape lock
-     * EXPECTED: Should fail - delegation locks tokens
-     * WHY: Locked tokens should not be transferable
+     * ATTACK: Transfer tokens away while delegated, so they count for the delegate and elsewhere
+     * EXPECTED: The transfer goes through and the delegate's pool drops at once by what left
+     * WHY: Tokens that left must not keep counting for the delegate
      */
-    it("Should prevent transfers after delegating prediction power", async function () {
+    it("Should take a delegator's transfer out of the delegate's pool at once", async function () {
       // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(PER_ACTOR * 2n);
 
-      // Alice should not be able to transfer (balance is locked forever while delegated)
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // Alice is not locked: what she sends stops counting for Bob at once
+      await satori.connect(alice).transfer(carol.address, SMALL);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(PER_ACTOR * 2n - SMALL);
+      expect((await rewards.predictionDelegateInfo(bob.address)).power).to.equal(PER_ACTOR - SMALL);
     });
 
     it("Should allow transfers after undelegating", async function () {
@@ -171,7 +172,7 @@ describe("Delegation Attack Vectors", function () {
       // Alice undelegates
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
-      // Advance 2 rounds to unlock transfers (currentRound > lockedUntil)
+      // Advance 2 rounds
       await advanceRound();
       await advanceRound();
 
@@ -180,19 +181,6 @@ describe("Delegation Attack Vectors", function () {
 
       const carolBalance = await satori.balanceOf(carol.address);
       expect(carolBalance).to.equal(PER_ACTOR + SMALL);
-    });
-
-    it("Should prevent transfers even after delegate predicts", async function () {
-      // Alice delegates to Bob
-      await satori.connect(alice).delegatePredictionPower(bob.address);
-
-      // Bob predicts
-      await satori.connect(bob).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      // Alice still can't transfer (still delegated)
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
     });
   });
 
@@ -422,41 +410,39 @@ describe("Delegation Attack Vectors", function () {
       let bobPower = await rewards.getPredictionPower(bob.address);
       expect(bobPower).to.equal(PER_ACTOR * 2n);
 
-      // This test reveals a limitation: Alice can't transfer while delegated
-      // So we can't test power decrease via transfer
-      await expect(
-        satori.connect(alice).transfer(carol.address, BUMP)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // Alice is free to transfer while delegated: Bob's pool drops by what left
+      await satori.connect(alice).transfer(carol.address, BUMP);
+      bobPower = await rewards.getPredictionPower(bob.address);
+      expect(bobPower).to.equal(PER_ACTOR * 2n - BUMP);
+      expect((await rewards.predictionDelegateInfo(bob.address)).power).to.equal(PER_ACTOR - BUMP);
     });
   });
 
-  describe("7. Undelegation Timing and Lock State", function () {
+  describe("7. Undelegation Timing", function () {
     /**
      * TEST: Undelegate and immediately try to predict/transfer
-     * EXPECTED: Should be locked until next round
-     * WHY: Undelegation should set lock correctly
+     * EXPECTED: No predicting until next round; the tokens themselves are free
+     * WHY: The delegate may already have predicted with these tokens this round
      */
-    it("Should lock until next round after undelegation", async function () {
+    it("Should bar predicting until next round after undelegation, and leave transfers free", async function () {
       // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
 
       // Alice undelegates
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
-      // Check lock state - should be locked until currentRound + 1
-      const currentRound = await satori.getCurrentRound();
+      // No transfer lock is set
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
+      expect(lockedUntil).to.equal(0);
 
       // Alice can't predict immediately
       await expect(
         satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }])
       ).to.be.revertedWithCustomError(satori, "Locked");
 
-      // Alice can't transfer immediately
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // Alice can transfer immediately
+      await satori.connect(alice).transfer(carol.address, SMALL);
+      expect(await satori.balanceOf(carol.address)).to.equal(PER_ACTOR + SMALL);
     });
 
     it("Should allow actions after lock expires", async function () {
@@ -479,32 +465,6 @@ describe("Delegation Attack Vectors", function () {
       const currentRound = await satori.getCurrentRound();
       const prediction = await satori.predictions(alice.address, stream1, currentRound);
       expect(prediction.direction).to.equal(UP);
-    });
-
-    it("Should handle max lock (type(uint256).max) from delegation", async function () {
-      // Alice delegates to Bob - this sets lock to max
-      await satori.connect(alice).delegatePredictionPower(bob.address);
-
-      // Check lock is at max
-      const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(2n ** 24n - 1n);
-
-      // Can't predict
-      await expect(
-        satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }])
-      ).to.be.revertedWithCustomError(satori, "Delegated");
-
-      // Can't transfer
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-
-      // Undelegate resets lock to round + 1
-      await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
-
-      const currentRound = await satori.getCurrentRound();
-      const newLock = await satori.lockedUntil(alice.address);
-      expect(newLock).to.equal(currentRound + 1n);
     });
 
     it("Should allow prediction after advancing to unlock round", async function () {

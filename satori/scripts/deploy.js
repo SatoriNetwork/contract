@@ -338,16 +338,18 @@ async function main() {
   let verifyOnly = false;
   if (alreadyDeployed) {
     const controller = await token.controller();
-    // Fails closed: a controller with code that does not answer like a hub
-    // stops the run rather than counting as unfinished.
+    // The controller is a SatoriController; its hub is the stack. Fails closed:
+    // a controller with code that does not answer like one stops the run
+    // rather than counting as unfinished.
     const controllerFinished = controller !== ethers.ZeroAddress
       && (await ethers.provider.getCode(controller)) !== "0x"
-      && await (await ethers.getContractAt("SatoriHub", controller)).defaultStreamInitialized();
+      && await (await ethers.getContractAt("SatoriHub",
+        await (await ethers.getContractAt("SatoriController", controller)).hub())).defaultStreamInitialized();
     const frozen = [];
     for (const [k, f] of [["controller", "controllerFrozen"], ["hook", "hookFrozen"]]) {
       if (await token[f]()) frozen.push(k);
     }
-    if (controllerFinished && prior?.lastWriteBlock && same(prior.addresses.hub, controller)) {
+    if (controllerFinished && prior?.lastWriteBlock && same(prior.addresses.controller, controller)) {
       // The run that built this stack made its last write and then died: verify it.
       verifyOnly = true;
       console.log(`  the stack in ${path.basename(partial)} made its last write; verifying it instead of building`);
@@ -479,8 +481,12 @@ async function main() {
     //    token's wiring and appoint slots: as root, or lent by the Safe above)
     console.log("Wiring...");
     await (await engine.setHub(A.hub)).wait();
-    await (await token.setController(A.hub)).wait();
-    await (await token.setHook(A.hub)).wait();
+    // The token's controller and hook is SatoriController (no upgrade path): it
+    // mints for the hub, cannot raise a lock, and passes transfers on to the hub
+    // without ever holding one.
+    A.controller = await (await deploy("SatoriController", A.token, A.hub)).getAddress();
+    await (await token.setController(A.controller)).wait();
+    await (await token.setHook(A.controller)).wait();
     await (await token.setAirdrop(A.airdrop)).wait();
     await (await voting.setSatoriCore(A.hub)).wait();
     await (await voting.setSatoriEngine(A.engine)).wait();
@@ -617,26 +623,19 @@ async function main() {
       await (await rewards.setOfficialRelayer(officialRelayer)).wait();
     }
 
-    // 8a. GOVERNANCE INSTRUMENTS — both holder-voting paths, deployed as part
-    // of the stack so no chain ships without them (owner, 2026-09-15). Neither
-    // holds authority over anything (docs/design/authority-map.md 10b); the
-    // lock governor's one door is the hub's lane-B passthrough, wired here
-    // while the deployer still holds the wiring slot. The lock governor's
-    // proposer starts as `governor` (the root Safe on Base).
+    // 8a. GOVERNANCE INSTRUMENT: holder voting by balance proof, deployed as
+    // part of the stack so no chain ships without it (owner, 2026-09-15). It
+    // holds authority over nothing (docs/design/authority-map.md 10b).
     //
     //   ACTIVATION_WINDOW_BLOCKS  [default 256]     proof governor, ~8.5 min on Base
     //   VOTING_PERIOD_SECONDS     [default 604800]  proof governor, 7 days
     console.log("Deploying governance instruments...");
     const holderGov = await deploy("HistoricalBalanceGovernor", A.token, holderWindow, holderPeriod);
-    const lockGov = await deploy("LockVoteGovernor", A.token, A.hub, governor);
     A.holderGovernor = await holderGov.getAddress();
-    A.lockVoteGovernor = await lockGov.getAddress();
     // Last state-changing write of the deploy, so its block is the read barrier the
     // post-conditions wait for: everything they verify was written at or before it.
-    const lastWrite = await (await hub.setVoteLockGovernor(A.lockVoteGovernor)).wait();
-    lastWriteBlock = lastWrite.blockNumber;
+    lastWriteBlock = (await holderGov.deploymentTransaction().wait()).blockNumber;
     console.log(`  holderGovernor=${A.holderGovernor} (window=${holderWindow} blocks, period=${holderPeriod}s)`);
-    console.log(`  lockVoteGovernor=${A.lockVoteGovernor} (proposer=${governor})`);
     saveBook();
   }
 
@@ -657,13 +656,13 @@ async function main() {
   // 9. POST-CONDITIONS — fail loudly if any wiring is wrong. Read through the
   //    recorded addresses, so a rerun can verify a stack an earlier run built.
   const at = (name, key) => ethers.getContractAt(name, A[key]);
-  const [airdrop, engine, hub, voting, rewards, registry, games, bounties, lens, named, coinedAdapter, holderGov, lockGov] =
+  const [airdrop, engine, hub, voting, rewards, registry, games, bounties, lens, named, coinedAdapter, holderGov, controller] =
     await Promise.all([
       at("SatoriAirdrop", "airdrop"), at("SatoriEngine", "engine"), at("SatoriHub", "hub"), at("SatoriVoting", "voting"),
       at("SatoriRewards", "rewards"), at("SatoriRegistry", "registry"), at("SatoriGames", "games"),
       at("SatoriBounties", "bounties"), at("SatoriRewardsLens", "lens"), at("NamedStreamAdapter", "namedAdapter"),
       at("CoinedAdapter", "coinedAdapter"), at("HistoricalBalanceGovernor", "holderGovernor"),
-      at("LockVoteGovernor", "lockVoteGovernor"),
+      at("SatoriController", "controller"),
     ]);
   console.log("Verifying post-conditions...");
   const eq = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
@@ -689,8 +688,10 @@ async function main() {
     }],
     ["offchainShareBps == 50% split", async () => (await rewards.offchainShareBps()) === BigInt(OFFCHAIN_SHARE_BPS)],
     ["officialRelayer == OFFICIAL_RELAYER", async () => eq(await rewards.officialRelayer(), officialRelayer)],
-    ["token.controller == hub", async () => eq(await token.controller(), A.hub)],
-    ["token.hook == hub", async () => eq(await token.hook(), A.hub)],
+    ["token.controller == controller", async () => eq(await token.controller(), A.controller)],
+    ["controller.token == token", async () => eq(await controller.token(), A.token)],
+    ["controller.hub == hub", async () => eq(await controller.hub(), A.hub)],
+    ["token.hook == controller", async () => eq(await token.hook(), A.controller)],
     // The airdrop lane: the token's pointer is the ONLY door, the contract
     // points back, the loader is where REWARDS_ADMIN said, and loading is open.
     ["token.airdrop == airdrop", async () => eq(await token.airdrop(), A.airdrop)],
@@ -827,14 +828,6 @@ async function main() {
       Number(await holderGov.ACTIVATION_WINDOW()) === holderWindow],
     ["holderGovernor voting period as configured", async () =>
       Number(await holderGov.VOTING_PERIOD()) === holderPeriod],
-    ["lockVoteGovernor.TOKEN == token", async () =>
-      eq(await lockGov.TOKEN(), A.token)],
-    ["lockVoteGovernor.HUB == hub", async () =>
-      eq(await lockGov.HUB(), A.hub)],
-    ["lockVoteGovernor.proposer == governor", async () =>
-      eq(await lockGov.proposer(), governor)],
-    ["hub.voteLockGovernor == lockVoteGovernor (the one lane-B door)", async () =>
-      eq(await hub.voteLockGovernor(), A.lockVoteGovernor)],
   );
 
   const { passedOn, failed, lastError } = await runChecks(checks, { ...policy, log: console.log });

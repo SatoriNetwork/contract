@@ -1,30 +1,13 @@
 /**
  * LOCK MANIPULATION TEST SUITE
  *
- * This test suite covers critical attack vectors related to the lock mechanism.
- * The lock system prevents users from transferring or predicting while their
- * tokens are committed to certain actions.
- *
- * Lock Types:
- * 1. Prediction Lock: After predicting, locked until next round
- * 2. Delegation Lock: While delegated, locked until undelegation + next round
- * 3. Max Lock: type(uint256).max for permanent delegation lock
- *
- * WHY THESE TESTS ARE CRITICAL:
- * - Locks are the primary mechanism preventing:
- *   a) Double-predictions in the same round
- *   b) Transferring tokens after committing to predictions
- *   c) Escaping delegation commitments
- * - Lock manipulation could allow:
- *   a) Using tokens multiple times per round
- *   b) Front-running predictions by transferring
- *   c) Breaking reward calculations
- *
- * ASSUMPTIONS:
- * - Test mode enabled for rapid round advancement
- * - lockedUntil[user] tracks the round until which user is locked
- * - lockedUntil <= currentRound means unlocked
- * - type(uint256).max is special value for delegation lock
+ * Written when predicting and delegating transfer-locked a wallet. Nobody is
+ * transfer-locked any more (test/LockFree.test.js proves that, and what
+ * replaced the lock), so the tests of the lock itself are gone. What is left
+ * here are the round rules that never were a transfer lock:
+ *   a) one prediction batch per round
+ *   b) no predicting while delegated, or in the round you undelegated
+ *   c) transfers, in and out, around a prediction or a delegation go through
  */
 
 const { expect } = require("chai");
@@ -109,25 +92,10 @@ describe("Lock Manipulation Tests", function () {
 
   describe("1. Transfer While Prediction-Locked", function () {
     /**
-     * ATTACK: Predict then immediately try to transfer
-     * EXPECTED: Transfer should fail until lock expires
-     * WHY: Prevents users from committing to prediction then moving tokens
+     * TEST: Predict, then transfer in a later round or receive in the same one
+     * EXPECTED: Both go through
+     * WHY: A prediction does not hold the wallet's tokens
      */
-    it("Should prevent transfer immediately after prediction", async function () {
-      // Alice predicts
-      const currentRound = await satori.getCurrentRound();
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      // Alice should be locked until current round + 2
-      const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
-
-      // Transfer should fail
-      await expect(
-        satori.connect(alice).transfer(bob.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("Should allow transfer after lock expires", async function () {
       // Round 1: Alice predicts (locked until round 2)
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
@@ -145,15 +113,6 @@ describe("Lock Manipulation Tests", function () {
       expect(bobBalance).to.equal(PER_ACTOR + HALF);
     });
 
-    it("Should prevent transfer even with tiny amount while locked", async function () {
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      // Try to transfer even 1 wei
-      await expect(
-        satori.connect(alice).transfer(bob.address, 1)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("Should allow receiving transfers while locked", async function () {
       // Alice predicts (locked)
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
@@ -168,37 +127,10 @@ describe("Lock Manipulation Tests", function () {
 
   describe("2. Transfer While Delegation-Locked", function () {
     /**
-     * ATTACK: Delegate then try to transfer
-     * EXPECTED: Transfer should fail while delegated (max lock)
-     * WHY: Delegated tokens shouldn't be moveable
+     * TEST: Delegate, undelegate, then transfer
+     * EXPECTED: The transfer goes through
+     * WHY: A delegation does not hold the wallet's tokens
      */
-    it("Should prevent transfer while delegated", async function () {
-      // Alice delegates to Bob
-      await satori.connect(alice).delegatePredictionPower(bob.address);
-
-      // Lock should be max
-      const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(2n ** 24n - 1n);
-
-      // Transfer should fail
-      await expect(
-        satori.connect(alice).transfer(carol.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
-    it("Should prevent transfer even after delegate predicts", async function () {
-      // Alice delegates to Bob
-      await satori.connect(alice).delegatePredictionPower(bob.address);
-
-      // Bob predicts using Alice's power
-      await satori.connect(bob).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      // Alice still can't transfer (still delegated)
-      await expect(
-        satori.connect(alice).transfer(carol.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("Should allow transfer after undelegation and lock expiry", async function () {
       // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
@@ -279,31 +211,10 @@ describe("Lock Manipulation Tests", function () {
 
   describe("4. Lock Inheritance on Token Receive", function () {
     /**
-     * TEST: Receive tokens while locked, verify lock applies to all tokens
-     * EXPECTED: Lock is per-user, not per-token
-     * WHY: Ensure you can't bypass lock by receiving fresh tokens
+     * TEST: Receive tokens after predicting, then send everything in a later round
+     * EXPECTED: The whole balance moves
+     * WHY: A prediction does not hold the wallet's tokens
      */
-    it("Should not allow transferring newly received tokens while locked", async function () {
-      // Alice predicts (locked until round 1)
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      // Alice receives tokens from Bob
-      await satori.connect(bob).transfer(alice.address, HALF);
-
-      // Alice now has 1500 tokens total
-      const aliceBalance = await satori.balanceOf(alice.address);
-      expect(aliceBalance).to.equal(PER_ACTOR + HALF);
-
-      // But Alice still can't transfer ANY amount (even the new tokens)
-      await expect(
-        satori.connect(alice).transfer(carol.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-
-      await expect(
-        satori.connect(alice).transfer(carol.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("Should allow transferring all tokens after lock expires", async function () {
       // Alice predicts with 1000 tokens
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
@@ -323,121 +234,14 @@ describe("Lock Manipulation Tests", function () {
       const aliceBalance = await satori.balanceOf(alice.address);
       expect(aliceBalance).to.equal(0);
     });
-
-    it("Should not extend lock when receiving tokens", async function () {
-      // Alice predicts (locked until current round + 2)
-      const currentRound = await satori.getCurrentRound();
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      const lockedUntilBefore = await satori.lockedUntil(alice.address);
-
-      // Alice receives tokens
-      await satori.connect(bob).transfer(alice.address, HALF);
-
-      // Lock should not change
-      const lockedUntilAfter = await satori.lockedUntil(alice.address);
-      expect(lockedUntilAfter).to.equal(lockedUntilBefore);
-      expect(lockedUntilAfter).to.equal(currentRound + 1n);
-    });
-  });
-
-  describe("5. Lock Expiration Timing", function () {
-    /**
-     * TEST: Lock until round N, verify can act in round N
-     * EXPECTED: lockedUntil <= currentRound means unlocked
-     * WHY: Ensure lock expiration logic is correct
-     */
-    it("Should be unlocked for prediction when currentRound equals lockedUntil", async function () {
-      // Alice predicts (locked until current round + 2)
-      const round1 = await satori.getCurrentRound();
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      expect(await satori.lockedUntil(alice.address)).to.equal(round1 + 1n);
-      expect(await satori.getCurrentRound()).to.equal(round1);
-
-      // Advance to round 2
-      await advanceRound();
-
-      const round2 = await satori.getCurrentRound();
-      expect(round2).to.equal(round1 + 1n);
-
-      // Alice can predict again (lockedUntil == currentRound allows prediction)
-      await registry.setValue(stream1, 1100);
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(DOWN) }]);
-
-      // But transfer requires currentRound > lockedUntil
-      await expect(
-        satori.connect(alice).transfer(bob.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
-    it("Should be unlocked when currentRound > lockedUntil", async function () {
-      // Alice predicts (locked until round + 2)
-      const round1 = await satori.getCurrentRound();
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-      const lockUntil = round1 + 1n;
-
-      // Advance to round 3 (2 rounds later)
-      await advanceRound(); // Round 2
-      await advanceRound(); // Round 3
-
-      const round3 = await satori.getCurrentRound();
-      expect(round3).to.equal(round1 + 2n);
-      expect(await satori.lockedUntil(alice.address)).to.equal(lockUntil);
-
-      // Alice should be unlocked for transfers
-      await satori.connect(alice).transfer(bob.address, HALF);
-
-      const bobBalance = await satori.balanceOf(bob.address);
-      expect(bobBalance).to.equal(PER_ACTOR + HALF);
-    });
-
-    it("Should be locked when currentRound < lockedUntil", async function () {
-      // Alice predicts (locked until current round + 2)
-      const round1 = await satori.getCurrentRound();
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      expect(await satori.getCurrentRound()).to.equal(round1);
-      expect(await satori.lockedUntil(alice.address)).to.equal(round1 + 1n);
-
-      // Alice is locked (currentRound < lockedUntil)
-      await expect(
-        satori.connect(alice).transfer(bob.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
   });
 
   describe("6. Max Lock Undelegation", function () {
     /**
-     * TEST: Delegate (locked forever), undelegate, verify lock resets to round+1
-     * EXPECTED: Undelegation changes lock from MaxUint256 to currentRound+1
-     * WHY: Users must be able to escape max lock by undelegating
+     * TEST: Delegate, undelegate, repeat
+     * EXPECTED: No transfer lock is ever set
+     * WHY: A delegation does not hold the wallet's tokens
      */
-    it("Should change lock from MaxUint256 to currentRound+1 on undelegation", async function () {
-      // Alice delegates (max lock)
-      await satori.connect(alice).delegatePredictionPower(bob.address);
-
-      expect(await satori.lockedUntil(alice.address)).to.equal(2n ** 24n - 1n);
-
-      // Alice undelegates (use ZeroAddress for undelegation)
-      await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
-
-      const currentRound = await satori.getCurrentRound();
-      const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
-    });
-
-    it("Should prevent immediate transfer after undelegation", async function () {
-      // Delegate then undelegate
-      await satori.connect(alice).delegatePredictionPower(bob.address);
-      await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
-
-      // Still locked until next round
-      await expect(
-        satori.connect(alice).transfer(carol.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("Should allow transfer after undelegation lock expires", async function () {
       // Round 1: Delegate then undelegate (locked until round 2)
       await satori.connect(alice).delegatePredictionPower(bob.address);
@@ -468,12 +272,11 @@ describe("Lock Manipulation Tests", function () {
       await satori.connect(alice).delegatePredictionPower(carol.address);
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
-      // Locked until current round + 1
+      // No transfer lock after either cycle
       const currentRound = await satori.getCurrentRound();
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
+      expect(lockedUntil).to.equal(0);
       expect(currentRound).to.equal(round2);
-      expect(lockedUntil).to.equal(round2 + 1n);
     });
   });
 
@@ -525,28 +328,10 @@ describe("Lock Manipulation Tests", function () {
 
   describe("8. Batch Prediction Lock", function () {
     /**
-     * TEST: Make batch prediction, verify single lock
-     * EXPECTED: One lock regardless of number of predictions
+     * TEST: Make batch prediction, then transfer and predict in later rounds
+     * EXPECTED: A batch behaves as one prediction
      * WHY: All predictions in a batch happen in same round
      */
-    it("Should set single lock for batch prediction", async function () {
-      // Batch predict on both streams
-      const currentRound = await satori.getCurrentRound();
-      await satori.connect(alice).predictMultipleWithPayloads([
-        { gameId: stream1, payload: pack1(UP) },
-        { gameId: stream2, payload: pack1(DOWN) }
-      ]);
-
-      // Should be locked until current round + 2
-      const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
-
-      // Can't transfer
-      await expect(
-        satori.connect(alice).transfer(bob.address, HALF)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("Should unlock batch prediction after one round for predictions, two for transfers", async function () {
       // Round 1: Batch predict
       await satori.connect(alice).predictMultipleWithPayloads([

@@ -111,6 +111,13 @@ describe("Claims after predicting this round, and claiming for others", function
     return hub.connect(by).relay(req, sig, NO_PERMIT);
   }
 
+  // Nobody is transfer-locked, so the hub takes a fee from the wallet whenever
+  // it can. The fallback to unclaimed rewards is reached only when it cannot:
+  // here the wallet withdraws the hub's allowance.
+  async function cannotPay(user) {
+    await token.connect(user).approve(await hub.getAddress(), 0);
+  }
+
   describe("the official relayer setting", function () {
     it("only the rewards admin sets it, and it emits OfficialRelayerSet", async function () {
       await expect(rewards.connect(alice).setOfficialRelayer(official.address))
@@ -189,14 +196,16 @@ describe("Claims after predicting this round, and claiming for others", function
       expect(await token.balanceOf(alice.address)).to.equal(before + bucket);
     });
 
-    it("fee fallback (locked wallet, other action): a relayer that isn't official is refused", async function () {
+    it("fee fallback (wallet cannot pay, other action): a relayer that isn't official is refused", async function () {
       await rewards.connect(owner).setOfficialRelayer(official.address);
+      await cannotPay(alice);
       await expect(relay(alice, A.SetAllowedDelegator, encAddr(ethers.ZeroAddress)))
         .to.be.revertedWithCustomError(rewards, "FeeNotToOfficialRelayer");
     });
 
-    it("fee fallback (locked wallet, other action): the official relayer is paid", async function () {
+    it("fee fallback (wallet cannot pay, other action): the official relayer is paid", async function () {
       await rewards.connect(owner).setOfficialRelayer(official.address);
+      await cannotPay(alice);
       const relayerBefore = await token.balanceOf(official.address);
       await relay(alice, A.SetAllowedDelegator, encAddr(bob.address), ONE, official);
       expect(await token.balanceOf(official.address)).to.equal(relayerBefore + ONE);
@@ -207,6 +216,7 @@ describe("Claims after predicting this round, and claiming for others", function
       expect(await rewards.officialRelayer()).to.equal(ethers.ZeroAddress);
       await expect(relay(alice, A.Claim, encAddr(alice.address)))
         .to.be.revertedWithCustomError(rewards, "FeeNotToOfficialRelayer");
+      await cannotPay(alice);
       await expect(relay(alice, A.SetAllowedDelegator, encAddr(ethers.ZeroAddress)))
         .to.be.revertedWithCustomError(rewards, "FeeNotToOfficialRelayer");
     });
@@ -223,11 +233,11 @@ describe("Claims after predicting this round, and claiming for others", function
       expect(await token.balanceOf(bob.address)).to.equal(bobBefore + bucket - ONE);
     });
 
-    it("the round after predicting (still transfer-locked): claim elsewhere works", async function () {
+    it("the round after predicting: claim elsewhere works", async function () {
       await aliceWins();
       await predict(alice);
       await nextRoundOnly();
-      expect(await token.transferLockedUntil(alice.address)).to.be.gte(await hub.getCurrentRound());
+      expect(await token.transferLockedUntil(alice.address)).to.equal(0);
       const bucket = await rewards.unclaimedRewards(alice.address);
       const bobBefore = await token.balanceOf(bob.address);
       await satori.connect(alice)["claim(address)"](bob.address);
@@ -237,7 +247,8 @@ describe("Claims after predicting this round, and claiming for others", function
     it("a relayed Predict pays its fee to any relayer, even from unclaimed rewards", async function () {
       await aliceWins();
       await predict(alice);
-      await nextRoundOnly(); // still locked, no prediction yet this round: the fee falls back to the bucket
+      await nextRoundOnly();
+      await cannotPay(alice); // no prediction yet this round: the fee falls back to the bucket
       const bucket = await rewards.unclaimedRewards(alice.address);
       const relayerBefore = await token.balanceOf(relayer.address);
       await post();

@@ -446,7 +446,7 @@ describe("Multi-Round Deep Tests", function () {
   // ─── 8. predict on single stream (not batch) ──────────────────────
 
   describe("single-stream predict vs batch", function () {
-    it("single predict() locks same as predictMultiple()", async function () {
+    it("single predict() counts as one batch for the round, and sets no lock", async function () {
       const fixture = await loadFixture(deploySatoriFixture);
       const { satori, registry, rewards, users, streamId } = await setupWithUsers(fixture, 1, "200");
       const alice = users[0];
@@ -461,9 +461,9 @@ describe("Multi-Round Deep Tests", function () {
       const count = await satori.predictedStreamsCount(alice.address, round);
       expect(count).to.equal(1, "Single predict should count as 1");
 
-      // Locked
+      // Not transfer-locked
       const locked = await satori.lockedUntil(alice.address);
-      expect(locked).to.equal(Number(round) + 1);
+      expect(locked).to.equal(0);
 
       // Can't predict again this round. Post-collapse the unified
       // predictMultipleWithPayloads emits AlreadyPredicted (the one-batch-

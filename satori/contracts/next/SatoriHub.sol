@@ -15,14 +15,13 @@ import "./interfaces/IEngineDeps.sol";
 import "./SatoriUUPS.sol";
 import "../interfaces/IMerkleLaneView.sol";
 import "../interfaces/ITransferHook.sol";
-import "../interfaces/ILockVoteHub.sol";
 
 interface IHubWiredImmutables {
     function token() external view returns (address);
     function engine() external view returns (address);
 }
 
-contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHook, ILockVoteHub, SatoriUUPS {
+contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHook, SatoriUUPS {
 
     ISatoriTokenFull   public immutable token;
     ISatoriEngineView  public immutable engine;
@@ -74,15 +73,6 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     uint256 private constant MAX_STEPS_PER_BUMP = 32;
     uint256 public constant NO_STEP = type(uint128).max;
     uint32  public constant DEFAULT_STREAM_ID = 1;
-    // Token lock lanes (docs/design/lock-lane-accounting.md); the hub is the sole writer.
-    uint8   internal constant LANE_A = 0; // prediction / delegation lock
-    uint8   internal constant LANE_B = 1; // proposal vote lock (LockVoteGovernor via voteLock)
-    /// Ceiling on any single vote lock: a compromised vote-lock governor cannot
-    /// lock a wallet for longer than this past now in one call, though it can
-    /// renew the lock on every call until the pointer is severed or frozen. 90 rounds = ~90 days.
-    uint24  internal constant MAX_VOTE_LOCK_ROUNDS = 90;
-    uint24  internal constant LOCK_INDEFINITE = type(uint24).max;
-
     uint256 public onChainMinted;
     uint256 public merkleMinted;
     uint256 public merkleReserveCumulative;
@@ -100,9 +90,6 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
         _guard = 2; _; _guard = 1;
     }
 
-    event VoteLockGovernorSet(address indexed governor);
-    event VoteLockGovernorFrozen();
-    event ChildSyncFailed(address indexed child, address indexed from, address indexed to, uint256 value);
     /// From `fromRound` the reserve grows by `bps` of each round's residual.
     event MerkleReserveShareSet(uint256 bps, uint256 fromRound, uint256 cumulativeAtFromRound);
     event MerkleSet(address indexed merkle);
@@ -229,33 +216,6 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     modifier onlyGovernor() {
         if (msg.sender != _governor()) revert Unauthorized();
         _;
-    }
-
-    /// Severing (zero) stops NEW locks only; existing ones simply expire.
-    /// Refused once `freezeVoteLockGovernor` has run.
-    function setVoteLockGovernor(address g) external onlyGovernor {
-        if (voteLockGovernorFrozen) revert AlreadySet();
-        voteLockGovernor = g;
-        emit VoteLockGovernorSet(g);
-    }
-
-    /// One-way: pins the vote-lock pointer where it is, severed or not. Without
-    /// this the wiring key could repoint it at any address that locks any wallet,
-    /// renewably, after every other freeze lever is gone (M29).
-    function freezeVoteLockGovernor() external onlyGovernor {
-        voteLockGovernorFrozen = true;
-        emit VoteLockGovernorFrozen();
-    }
-
-    /// Lane B ONLY, never shortens a live lock, and capped at now + 90 rounds
-    /// per call. The blast radius of a buggy or hostile vote governor is "some
-    /// wallets stay locked, renewably, until it is severed" (docs/design/lock-vote-governor.md §3);
-    /// the pointer can be severed or frozen by the wiring key, and moves no more once frozen.
-    function voteLock(address user, uint256 untilRound) external {
-        if (msg.sender != voteLockGovernor || voteLockGovernor == address(0)) revert Unauthorized();
-        if (untilRound > getCurrentRound() + MAX_VOTE_LOCK_ROUNDS) revert BadInput();
-        if (untilRound < token.lockUntil(user, LANE_B)) revert BadInput();
-        token.setLock(user, LANE_B, uint24(untilRound));
     }
 
     function getCurrentRound() public view returns (uint256) { return token.getCurrentRound(); }
@@ -398,7 +358,7 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     /// no copy of the fee arithmetic to drift. Seeded from the token in `_init`.
     function _accrue(uint256 general) internal returns (uint256 generalTotal) {
         uint256 fee;
-        (generalTotal, fee) = token.accrueRewards(general);
+        (generalTotal, fee) = _controller().accrueRewards(general);
         uint256 old = emission.issued;
         uint256 n = old + general + fee;
         if (n >= NO_STEP) n = NO_STEP - 1;
@@ -480,28 +440,20 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
         } else {
             revert Unauthorized();
         }
-        token.rewardMint(to, amount);
+        _controller().rewardMint(to, amount);
     }
 
-    function lockUntilUndelegation(address user) external {
-        if (msg.sender != address(rewards)) revert Unauthorized();
-        token.setLock(user, LANE_A, LOCK_INDEFINITE);
+    /// The token's controller is SatoriController, not this contract: the hub
+    /// mints through it and can set no lock and no hook flag on anyone.
+    function _controller() private view returns (ISatoriController) {
+        return ISatoriController(token.controller());
     }
 
-    function lockUntilNextRound(address user) external {
-        if (msg.sender != address(rewards)) revert Unauthorized();
-        token.setLock(user, LANE_A, uint24(getCurrentRound() + 1));
-    }
-
+    /// Only the engine marks a wallet participated, at its first stake or
+    /// prediction (SatoriEngine.markParticipated), and keeps the record of when.
     function markParticipated(address user) external {
-        if (msg.sender != address(rewards)) revert Unauthorized();
-        token.markParticipated(user);
-    }
-
-    /// Only rewards sets and clears the delegator gate.
-    function unmarkParticipated(address user) external {
-        if (msg.sender != address(rewards)) revert Unauthorized();
-        token.unmarkParticipated(user);
+        if (msg.sender != address(engine)) revert Unauthorized();
+        _controller().markParticipated(user);
     }
 
     function chargeBountyBurn(address funder) external returns (uint256 fee) {
@@ -510,21 +462,13 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
         token.burnFrom(funder, fee);
     }
 
-    // ---- IEngineGateway (only the engine) ----
-    function engineLock(address user, uint24 untilRound) external {
-        if (msg.sender != address(engine)) revert Unauthorized();
-        token.setLock(user, LANE_A, untilRound);
-    }
-
+    /// The token's hook (SatoriController) passes on every transfer of a wallet
+    /// marked participated. It gives this at most SatoriController.HOOK_GAS and lets the
+    /// transfer through if this fails: a move that went unrecorded could count
+    /// as power twice, so nothing below may fail or outgrow that gas.
     function onTokenTransfer(address from, address to, uint256 value) external {
-        if (msg.sender != address(token)) revert Unauthorized();
-        try rewards.syncPredictionDelegation(from, to, value) {}
-        catch {
-            // Empty is treated as out of gas: pass it up empty so SatoriToken
-            // reverts the transfer rather than skipping the sync.
-            assembly ("memory-safe") { if iszero(returndatasize()) { revert(0, 0) } }
-            emit ChildSyncFailed(address(rewards), from, to, value);
-        }
+        if (msg.sender != token.controller()) revert Unauthorized();
+        engine.onTransfer(from, to, value);
     }
 
     /// Banks reserve rounds [last, endExclusive) at the share and
@@ -758,74 +702,31 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     }
 
     function _vote(address user, uint32 gameId, uint256 amount) private returns (uint256 weightAdded) {
-        // Deliberately NOT markParticipated: participation exists only to gate
-        // the token's transfer hook, and that hook now syncs prediction
-        // delegation only. A voter's balance moves cannot affect vote weight —
-        // the weight came from tokens that were destroyed — so marking them
-        // would buy a hook call on every future transfer for nothing. Anyone
-        // who later delegates prediction power is marked by that path.
         _requireCapabilityFor(CAP_VOTE, user);
         if (!games.gameExists(gameId)) revert UnknownStream();
 
-        // ---- 1. If delegated, LEAVE THE POOL FIRST. --------------------------
-        // A burn shrinks the caller's balance, and the delegated-power
-        // accounting has no correct path for a delegator's balance shrinking:
-        // its from-side branch only decrements the live power figure, leaving
-        // the deferred RATE pool (what the delegate actually predicts with) and
-        // the delegator's checkpoint history untouched. The delegate would go on
-        // predicting with power backed by destroyed tokens, indefinitely.
-        //
-        // Rather than invent that path, reuse the one the protocol already has
-        // and has tested: undelegation. It removes exactly this delegator's
-        // stake from the rate pool, strips their unactivated pending portion,
-        // and closes their delegation period. Then the burn happens with no
-        // delegation to corrupt, and we put them straight back afterwards.
-        //
-        // Undelegating is never blocked — the DelegateActive guard only applies
-        // to SWITCHING delegates, not to leaving.
-        (address delegate, ) = rewards.predictionDelegateInfo(user);
-        if (delegate != address(0)) {
-            rewards.delegatePredictionPower(address(0), user, token.balanceOf(user));
-        }
-
-        // ---- 2. Burn, stepping around the lane-A lock. -----------------------
-        // The token's transfer gate is immutable and blunt: it asks only "is
-        // this address locked", not why. Burning routes through it like any
-        // transfer, so a locked holder could never vote. The hub IS the token's
-        // controller, so it lowers the lock for exactly this burn and restores
-        // it in the same transaction — the gap is not observable to anyone else
-        // and `nonReentrant` keeps it closed to re-entry.
-        //
-        // This is safe for BOTH lock reasons now: a prediction lock guards
-        // against moving tokens to predict twice (burning destroys them, so it
-        // cannot), and the delegation lock no longer applies because step 1
-        // already took the caller out of the pool.
-        uint24 lockBefore = token.lockUntil(user, LANE_A);
-        if (lockBefore != 0) token.setLock(user, LANE_A, 0);
+        // A staker's burn is a fall in its balance like any send: the transfer
+        // hook takes it out of its predictor's pool (SatoriRewards._stakerSent).
         token.burnFrom(user, amount);
-        if (lockBefore != 0) token.setLock(user, LANE_A, lockBefore);
 
         weightAdded = voting.vote(gameId, user, amount);
-
-        // ---- 3. Put them back, at their now-smaller balance. -----------------
-        // Re-delegating in the SAME round is clean: a closed period pays through
-        // `endRound - 1`, so the old period and the new one cannot both pay for
-        // this round, and the pool nets to exactly minus the burnt amount.
-        //
-        // The cost the caller pays is one round of delegator yield: their old
-        // period stops paying at `endRound - 1`, so the round they voted in
-        // earns them nothing from the delegation. That share is simply not
-        // claimed — stranded, never re-credited to anyone — so this costs the
-        // voter, never the protocol or the other delegators.
-        if (delegate != address(0)) {
-            rewards.delegatePredictionPower(delegate, user, token.balanceOf(user));
-        }
     }
 
-    function claim() external returns (uint256) { return rewards.claim(msg.sender, msg.sender); }
-    function claim(address recipient) public returns (uint256) { return rewards.claim(msg.sender, recipient); }
+    function claim() external returns (uint256) { return claim(msg.sender); }
+    function claim(address recipient) public returns (uint256) {
+        return _toSelf(msg.sender, recipient, rewards.claim(msg.sender, recipient), 0);
+    }
     function claimFor(address ownerAddr, address recipient) external returns (uint256) {
-        return rewards.claimFor(ownerAddr, msg.sender, recipient);
+        return _toSelf(ownerAddr, recipient, rewards.claimFor(ownerAddr, msg.sender, recipient), 0);
+    }
+
+    /// Every claim comes through here. Rewards minted to their owner's own wallet
+    /// go on counting as its power, as they did unclaimed: a receipt counts from
+    /// the next round, so anyone's claimFor could otherwise cut a wallet's power
+    /// for a round (SatoriEngine.claimedToSelf).
+    function _toSelf(address user, address recipient, uint256 total, uint256 fee) private returns (uint256) {
+        if (recipient == user && total > fee) engine.claimedToSelf(user, total - fee);
+        return total;
     }
 
     /// @notice Restrict who may delegate prediction power to the caller.
@@ -847,24 +748,14 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     }
 
     function _delegatePredictionPower(address user, address delegate) private {
-        // The participation mark is set inside rewards.delegatePredictionPower, on
-        // the delegator only, so BOTH this entry and burnForVote's internal
-        // re-delegation mark identically. See there.
         if (delegate == user) delegate = address(0);
 
         // Capability and allowed-delegator gates. AFTER the self-delegation
         // normalisation and scoped to `delegate != 0`, so an EXIT is never
-        // gated — neither undelegation nor self-delegation (which became one).
-        // Delegating locks the whole balance until the delegator leaves, so a
-        // gate on leaving would freeze it.
-        //
-        // Both sit on this entry point rather than in SatoriRewards:
-        // `burnForVote` undelegates and re-delegates the caller around the burn,
-        // and that restore is involuntary from the caller's point of view. A
-        // delegator already in place when the nomination was made, or when the
-        // capability was switched off, must be able to vote and keep its place;
-        // in the child, either gate would refuse the restore.
+        // gated: neither undelegation nor self-delegation (which became one).
         if (delegate != address(0)) {
+            // The hook must see a staker's transfers: marked here if it is not.
+            engine.markParticipated(user);
             _requireCapabilityFor(CAP_DELEGATE_PREDICTION, user);
             address allowed = allowedDelegator[delegate];
             if (allowed != address(0) && allowed != user) revert DelegatorNotAllowed();
@@ -873,25 +764,16 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
         (address currentDelegate, ) = rewards.predictionDelegateInfo(user);
         uint256 currentRound = getCurrentRound();
         if (currentDelegate == address(0)) {
-            if (uint256(token.lockUntil(user, LANE_A)) > currentRound) {
-                // RETURNING to the delegate you left THIS round passes the lock.
-                // burnForVote already performs this exact same-round
-                // undelegate->re-delegate-to-same dance internally and its
-                // comments prove it clean; this opens the same door to users.
-                // Both halves of the condition are load-bearing: the lock VALUE
-                // is identical whether it came from undelegating or from
-                // PREDICTING yourself (both round+1), and a self-predictor must
-                // not join a pool that could predict later this round — the
-                // rewards over-mint guard (audit H1) only defers joins when the
-                // delegate has ALREADY predicted. `undelegatedRound ==
-                // currentRound` can only be true for an undelegation (a
-                // delegated user cannot predict, and an undelegated-this-round
-                // user is lock-barred from predicting), so the ambiguity
-                // resolves safely.
-                LastDelegation storage last = lastPredictionDelegation[user];
-                if (delegate == address(0)
-                    || delegate != last.delegate
-                    || uint256(last.undelegatedRound) != currentRound) revert Locked();
+            // No staking in the round you predicted or unstaked: a predictor may
+            // already have predicted with these tokens. RETURNING to the
+            // predictor you left THIS round passes (SatoriRewards defers the
+            // return to the next round if that predictor has predicted). A wallet
+            // that unstaked this round cannot have predicted (SatoriEngine), so
+            // the two reasons never mix.
+            LastDelegation storage last = lastPredictionDelegation[user];
+            bool unstakedNow = uint256(last.undelegatedRound) == currentRound;
+            if (unstakedNow || engine.predictedStreamsCount(user, currentRound) != 0) {
+                if (delegate == address(0) || delegate != last.delegate || !unstakedNow) revert Locked();
             }
         } else if (delegate != address(0)) {
             if (engine.predictedStreamsCount(currentDelegate, currentRound) != 0) revert DelegateActive();
@@ -900,9 +782,7 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
 
         // Keep the return-door record current. Delegating (fresh, switch, or a
         // same-round return) points it at the new delegate with the sentinel 0
-        // round; undelegating stamps who was just left and when. burnForVote's
-        // internal dance bypasses this function and nets to "still delegated",
-        // which the record already says — no drift.
+        // round; undelegating stamps who was just left and when.
         if (delegate != address(0)) {
             lastPredictionDelegation[user] = LastDelegation(delegate, 0);
         } else if (currentDelegate != address(0)) {
@@ -975,23 +855,21 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
         )));
         if (ECDSA.recover(digest, sig) != r.user) revert BadRelaySignature();
         _tryPermitFor(r.user, p);
-        // A claim pays its fee out of the claim (rewards mints it to the relayer),
-        // so a transfer-locked wallet can claim. Every other action takes the fee
-        // first, before the action can set a lock: from the wallet when it can move
-        // SATORI, and from its unclaimed rewards when a lock (a prediction this or
-        // last round, or a delegation) blocks the transfer. The lock is never
-        // lowered for it: the relayer is the user's choice, so that would let a
-        // user move funds past the lock to a second wallet named as relayer. For
-        // the same reason, once the user has predicted this round a fee out of
-        // unclaimed rewards goes only to rewards' `officialRelayer`
-        // (SatoriRewards._checkClaimAuth).
+        // A claim pays its fee out of the claim (rewards mints it to the relayer).
+        // Every other action takes the fee first: from the wallet, or from its
+        // unclaimed rewards when the wallet cannot pay it. Once the user has
+        // predicted this round, a fee out of unclaimed rewards goes only to
+        // rewards' `officialRelayer` (SatoriRewards._checkClaimAuth): unclaimed
+        // counts in that prediction's power, and a self-chosen relayer taking it
+        // as a "fee" would carry it to a second wallet.
         RelayAction a = RelayAction(r.action);
         if (a == RelayAction.Claim) {
-            rewards.claimWithFee(r.user, abi.decode(r.data, (address)), msg.sender, r.fee);
+            address to = abi.decode(r.data, (address));
+            _toSelf(r.user, to, rewards.claimWithFee(r.user, to, msg.sender, r.fee), r.fee);
         } else {
             if (r.fee > 0) {
                 try token.transferFrom(r.user, msg.sender, r.fee) {}
-                catch { rewards.claimWithFee(r.user, r.user, msg.sender, r.fee); }
+                catch { _toSelf(r.user, r.user, rewards.claimWithFee(r.user, r.user, msg.sender, r.fee), r.fee); }
             }
             _dispatchRelay(r.user, a, r.data);
         }
@@ -1038,8 +916,8 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     ///         existing delegator (docs/design/allowed-delegator.md §3).
     mapping(address => address) public allowedDelegator;
 
-    /// @notice The one contract allowed to write lane-B vote locks through
-    ///         `voteLock` (appended — append-only layout). Zero = severed.
+    /// Retired with lock voting (`voteLock` is gone). Never reuse the slot; the
+    /// getter stays for callers that read it.
     address public voteLockGovernor;
 
     /// @notice Per-user sequential relay nonce (appended — append-only layout).
@@ -1074,7 +952,7 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     uint192 public onChainAllowance;
     uint64  public onChainPricedRound;
 
-    /// Set by `freezeVoteLockGovernor`; the pointer cannot move after. Appended.
+    /// Retired with lock voting. Never reuse the slot.
     bool public voteLockGovernorFrozen;
 
     /// The Merkle reserve's share of each round's residual, in bps (< 10000).

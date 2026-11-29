@@ -5,8 +5,8 @@
 //   1. The signature commits to everything: user, action, params, fee, relayer,
 //      nonce, deadline. Change any of them and the relay is refused.
 //   2. Atomicity: a failed action takes no fee and consumes no nonce.
-//   3. A claim's fee is minted out of the claim itself, so a zero-balance or
-//      transfer-locked wallet with unclaimed rewards can still claim.
+//   3. A claim's fee is minted out of the claim itself, so a zero-balance
+//      wallet with unclaimed rewards can still claim.
 //   4. Each relayed action produces the same state transition as its direct
 //      msg.sender call.
 
@@ -178,12 +178,13 @@ describe("Gasless relay", function () {
       expect(await hub.relayNonces(alice.address)).to.equal(0n);
     });
 
-    it("a fee nothing can pay takes no fee and consumes no nonce (locked user, empty bucket)", async function () {
+    it("a fee nothing can pay takes no fee and consumes no nonce (no allowance, empty bucket)", async function () {
       await rewards.connect(owner).setOfficialRelayer(relayer.address); // after predicting, only it can be paid from the bucket
       await registry.setValue(stream1, 100);
-      // Predicting locks alice for the round, so the wallet cannot pay the fee, and
-      // she has no unclaimed rewards to fall back on — same atomic unwind.
+      // Alice withdraws the hub's allowance, so the wallet cannot pay the fee, and
+      // she has no unclaimed rewards to fall back on: same atomic unwind.
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(1) }]);
+      await token.connect(alice).approve(await hub.getAddress(), 0);
 
       const data = encPredict(ethers.ZeroAddress, [{ gameId: stream1, payload: pack1(1) }]);
       const { req, sig } = await relayReq(alice, A.Predict, data);
@@ -351,9 +352,10 @@ describe("Gasless relay", function () {
       expect(await rewards.unclaimedRewards(alice.address)).to.equal(bucketBefore);
     });
 
-    it("a wallet locked by a prediction pays from its unclaimed rewards, and its lock is not lowered", async function () {
+    it("a wallet that cannot pay from its balance pays from its unclaimed rewards, and no lock is set", async function () {
       await rewards.connect(owner).setOfficialRelayer(relayer.address);
-      // Alice wins, settles, and predicts again: she holds a bucket and a fresh lock.
+      // Alice wins, settles, and predicts again: she holds a bucket, and has
+      // withdrawn the hub's allowance, so the fee cannot come from her wallet.
       await registry.setValue(stream1, 100);
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(1) }]);
       await advanceToNextRound();
@@ -365,8 +367,9 @@ describe("Gasless relay", function () {
 
       const bucket = await rewards.unclaimedRewards(alice.address);
       expect(bucket).to.be.gt(ONE);
+      await token.connect(alice).approve(await hub.getAddress(), 0);
       const lockBefore = await token.transferLockedUntil(alice.address);
-      expect(lockBefore).to.be.gt(await hub.getCurrentRound());
+      expect(lockBefore).to.equal(0);
       const aliceBefore = await token.balanceOf(alice.address);
       const relayerBefore = await token.balanceOf(relayer.address);
 

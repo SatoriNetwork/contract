@@ -2,8 +2,8 @@
 
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
-const { loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
-const { deploySatoriFixture, pack1, VOTE } = require("../fixtures");
+const { loadFixture, impersonateAccount, setBalance } = require("@nomicfoundation/hardhat-network-helpers");
+const { deploySatoriFixture } = require("../fixtures");
 
 describe("C4 hardening", function () {
   it("a dust emission ratio is refused; the floor itself and the default are fine", async function () {
@@ -25,20 +25,30 @@ describe("C4 hardening", function () {
 
   it("the lens reports the longest lock, so a wallet that cannot transfer never shows as unlocked", async function () {
     const fix = await loadFixture(deploySatoriFixture);
-    const { satori, lens, voting, registry, signers } = fix;
-    const [owner, alice, carol] = signers;
+    const { satori, lens, token, controller, signers } = fix;
+    const [, alice, carol] = signers;
     await satori.transfer(alice.address, ethers.parseEther("100"));
-    await satori.transfer(carol.address, ethers.parseEther("100"));
-    const tx = await satori["createSimpleDataStream(string,address,uint24)"]("L", owner.address, 1440);
-    const rcpt = await tx.wait();
-    const sid = registry.interface.parseLog(
-      rcpt.logs.find((l) => { try { return registry.interface.parseLog(l)?.name === "DataStreamCreated"; } catch { return false; } })
-    ).args.streamId;
-    await satori.connect(carol).vote(sid, VOTE);
-    await registry.setValue(sid, 100);
-    await satori.connect(alice).predictMultipleWithPayloads([{ gameId: sid, payload: pack1(1) }]);
-    const token = await ethers.getContractAt("SatoriToken", await satori.satoriToken());
+    // Nothing raises a lock any more, so nobody shows as locked.
+    expect(await lens.lockedUntil(alice.address)).to.equal(0n);
+
+    // A lock left from before the controller can still sit on a wallet. Only
+    // the controller's address can write one at the token, so stand in as it.
+    const controllerAddr = await controller.getAddress();
+    await impersonateAccount(controllerAddr);
+    await setBalance(controllerAddr, ethers.parseEther("1"));
+    const asController = await ethers.getSigner(controllerAddr);
+    const round = await token.getCurrentRound();
+    await token.connect(asController).setLock(alice.address, 0, round + 1n);
+    await token.connect(asController).setLock(alice.address, 1, round + 5n);
+
     expect(await lens.lockedUntil(alice.address)).to.equal(await token.transferLockedUntil(alice.address));
-    expect(await lens.lockedUntil(alice.address)).to.be.gt(0n);
+    expect(await lens.lockedUntil(alice.address)).to.equal(round + 5n);
+    await expect(satori.connect(alice).transfer(carol.address, 1n))
+      .to.be.revertedWithCustomError(token, "Locked");
+
+    // Anyone frees it, and the lens follows.
+    await controller.connect(carol).unlock(alice.address);
+    expect(await lens.lockedUntil(alice.address)).to.equal(0n);
+    await satori.connect(alice).transfer(carol.address, 1n);
   });
 });

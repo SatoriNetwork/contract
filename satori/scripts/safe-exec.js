@@ -5,6 +5,7 @@
 //   SAFE=0x… TO=0x… DATA=0x… node scripts/safe-exec.js              # plan
 //   SAFE=… TO=… DATA=… SIGNER_KEYS=0x..,0x..,0x.. EXECUTE=1 \
 //     node scripts/safe-exec.js                                     # send
+//   OPERATION=1 delegatecalls TO: a MultiSendCallOnly batch, DATA its multiSend call.
 //
 // Extracted because three separate things need it and load-airdrop.js had the
 // only copy: the D4 handoff's `acceptGovernor` (which the handoff script
@@ -103,6 +104,7 @@ async function main() {
   const to = ethers.getAddress(process.env.TO || "");
   const data = process.env.DATA || "0x";
   const label = process.env.LABEL || "call";
+  const operation = Number(process.env.OPERATION || 0);
 
   const provider = new ethers.JsonRpcProvider(rpc);
   const safe = new ethers.Contract(safeAddr, SAFE_ABI, provider);
@@ -114,6 +116,7 @@ async function main() {
   console.log(`\n  safe       ${safeAddr}  (${threshold}-of-${owners.length}, nonce ${nonce})`);
   console.log(`  to         ${to}`);
   console.log(`  data       ${data}`);
+  console.log(`  operation  ${operation}`);
   console.log(`  intent     ${label}`);
 
   const keys = (process.env.SIGNER_KEYS || "").split(",").map((k) => k.trim()).filter(Boolean);
@@ -124,7 +127,7 @@ async function main() {
     return;
   }
 
-  const rc = await execViaSafe({ provider, safe: safeAddr, to, data, keys, relayerKey: process.env.RELAYER_KEY, log: console.log });
+  const rc = await execViaSafe({ provider, safe: safeAddr, to, data, operation, keys, relayerKey: process.env.RELAYER_KEY, log: console.log });
   console.log(`  block ${rc.blockNumber}, receipt status ${rc.status}`);
   console.log(`\n  ⚠ A receipt status of 1 means THE SAFE RAN, not that "${label}" worked.`);
   console.log(`    execTransaction emits ExecutionSuccess even when the inner call`);

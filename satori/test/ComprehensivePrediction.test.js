@@ -660,19 +660,6 @@ describe("Comprehensive Prediction Scenarios", function () {
       ).to.be.revertedWithCustomError(satori, "UnknownStream");
     });
 
-    it("Should lock balance after prediction", async function () {
-
-      const initialBalance = await satori.balanceOf(user1.address);
-
-      // Make a prediction (locks 1 token)
-      await satori.connect(user1).predictMultipleWithPayloads([{ gameId: btc, payload: pack1(1) }]);
-
-      // Should not be able to transfer all tokens (some are locked)
-      await expect(
-        satori.connect(user1).transfer(user1.address, initialBalance)
-      ).to.be.reverted; // Locked
-    });
-
     it("Should handle no change in value (edge case)", async function () {
 
       await satori.connect(user1).predictMultipleWithPayloads([{ gameId: btc, payload: pack1(1) }]);

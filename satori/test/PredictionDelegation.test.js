@@ -151,15 +151,17 @@ describe("Prediction Delegation", function () {
     });
   });
 
-  describe("Transfer Restrictions", function () {
-    it("Should prevent transfers when delegated", async function () {
+  describe("Transfers While Delegated", function () {
+    it("Should take a delegator's transfer out of the delegate's pool at once", async function () {
       // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(UNIT * 6n);
 
-      // Try to transfer - should fail
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // The transfer goes through, and what left stops counting for Bob
+      await satori.connect(alice).transfer(carol.address, SMALL);
+      expect(await satori.lockedUntil(alice.address)).to.equal(0);
+      expect((await rewards.predictionDelegateInfo(bob.address)).power).to.equal(UNIT * 4n - SMALL);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(UNIT * 6n - SMALL);
     });
 
     it("Should allow transfers when not delegated", async function () {
@@ -172,37 +174,40 @@ describe("Prediction Delegation", function () {
       expect(await satori.balanceOf(carol.address)).to.equal(UNIT * 3n + SMALL);
     });
 
-    it("Should prevent transfers even after receiving tokens while delegated", async function () {
+    it("Should count tokens received while delegated from the next round, less what was sent on", async function () {
       // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
 
-      // Carol sends Alice more tokens
+      // Carol sends Alice more tokens: they wait for the next round
       await satori.connect(carol).transfer(alice.address, SMALL);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(UNIT * 6n);
 
-      // Alice still cannot transfer ANY tokens (entire balance is locked)
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL / 2n)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // Alice sends half of them on: it comes off what was waiting
+      await satori.connect(alice).transfer(carol.address, SMALL / 2n);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(UNIT * 6n);
+      expect((await rewards.predictionDelegateInfo(bob.address)).power).to.equal(UNIT * 4n + SMALL / 2n);
+
+      await advanceToNextRound();
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(UNIT * 6n + SMALL / 2n);
     });
 
-    it("Should allow transfers after undelegating (after timing requirements)", async function () {
+    it("Should allow transfers after undelegating, at once and in later rounds", async function () {
       // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
 
       // Alice undelegates (using ZeroAddress)
-      const currentRound = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
-      // Cannot transfer yet (locked until next round)
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // Can transfer in the same round, and Bob's pool is his own
+      await satori.connect(alice).transfer(carol.address, SMALL);
+      expect(await satori.balanceOf(carol.address)).to.equal(UNIT * 3n + SMALL);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(UNIT * 2n);
 
-      // Advance to next round
+      // Advance two rounds
       await advanceToNextRound();
-      await advanceToNextRound(); // Need to advance 2 rounds after undelegation
+      await advanceToNextRound();
 
-      // Now can transfer
+      // Still can transfer
       await expect(
         satori.connect(alice).transfer(carol.address, SMALL)
       ).to.not.be.reverted;
@@ -583,26 +588,23 @@ describe("Prediction Delegation", function () {
   });
 
   describe("Undelegation Timing", function () {
-    it("Should lock balance until next round after undelegation", async function () {
-      // Alice delegates to Bob (locks indefinitely)
+    it("Should bar predicting, not transfers, until next round after undelegation", async function () {
+      // Alice delegates to Bob (no lock)
       await satori.connect(alice).delegatePredictionPower(bob.address);
 
-      // Check locked to max value
       let lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(2n ** 24n - 1n);
+      expect(lockedUntil).to.equal(0);
 
       // Alice undelegates in round 1
-      const currentRound = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
-      // Check locked until next round (currentRound + 1)
+      // Still no lock
       lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
+      expect(lockedUntil).to.equal(0);
 
-      // Try to transfer in same round - should fail
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // Transfer in same round - goes through
+      await satori.connect(alice).transfer(carol.address, SMALL);
+      expect(await satori.balanceOf(carol.address)).to.equal(UNIT * 3n + SMALL);
 
       // Try to predict in same round - should fail
       await registry.setValue(stream1, 100);
@@ -626,42 +628,32 @@ describe("Prediction Delegation", function () {
       await expect(satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]))
         .to.emit(engine, "PredictionMade");
 
-      // Balance is now locked from prediction until next round
-      await expect(
-        satori.connect(alice).transfer(carol.address, SMALL)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-
-      // Advance to next round (still locked - lock uses < not <=)
-      await advanceToNextRound();
-
-      // Advance one more round to unlock
-      await advanceToNextRound();
-
-      // Now can transfer
+      // The prediction does not lock her balance: she can transfer at once
       await expect(
         satori.connect(alice).transfer(carol.address, SMALL)
       ).to.not.be.reverted;
     });
 
-    it("Should handle changing delegation without affecting locks", async function () {
-      // Alice delegates to Bob (locks to max)
+    it("Should handle changing delegation without setting any lock", async function () {
+      // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
 
       let lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(2n ** 24n - 1n);
+      expect(lockedUntil).to.equal(0);
 
-      // Alice changes delegation to Carol (still locked to max)
+      // Alice changes delegation to Carol
       await satori.connect(alice).delegatePredictionPower(carol.address);
+      expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(carol.address);
 
       lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(2n ** 24n - 1n);
+      expect(lockedUntil).to.equal(0);
 
-      // Alice undelegates (locks until next round)
-      const currentRound = await satori.getCurrentRound();
+      // Alice undelegates
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
+      expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
       lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentRound + 1n);
+      expect(lockedUntil).to.equal(0);
     });
   });
 

@@ -177,16 +177,6 @@ describe("Race Conditions: Tier 1", function () {
   // TRANSFER + PREDICT ORDERING
   // ============================================================
   describe("Transfer + Predict ordering", function () {
-    it("predict then transfer: transfer blocked by lockedUntil", async function () {
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      // 1 ether is comfortably within alice's balance, so the only reason this
-      // can revert is the prediction lock.
-      await expect(
-        satori.connect(alice).transfer(bob.address, ethers.parseEther("1"))
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("transfer then predict: works with new balance", async function () {
       // Carol sends alice extra tokens
       await satori.connect(carol).transfer(alice.address, ethers.parseEther("50"));

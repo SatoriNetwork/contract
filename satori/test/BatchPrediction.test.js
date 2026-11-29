@@ -109,7 +109,7 @@ describe("Batch Prediction System", function () {
     await advanceToNextCadencePeriod();
   });
 
-  describe("Basic Functionality (5 tests)", function () {
+  describe("Basic Functionality (4 tests)", function () {
     beforeEach(async function () {
       // Set fresh values for this test group
       await registry.setValue(stream1, 100);
@@ -186,25 +186,6 @@ describe("Batch Prediction System", function () {
       await expect(tx)
         .to.emit(engine, "MultiplePredictionsMade")
         .withArgs(alice.address, round1, 3);
-    });
-
-    it("5. Should lock balance once for all predictions", async function () {
-      const predictions = [
-        { gameId: stream1, payload: pack1(UP) },
-        { gameId: stream2, payload: pack1(DOWN) }
-      ];
-
-      const round1 = await satori.getCurrentRound();
-      await satori.connect(alice).predictMultipleWithPayloads(predictions);
-
-      // Check that balance is locked until round + 1
-      const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(round1 + 1n);
-
-      // Test by attempting a transfer - should fail
-      await expect(
-        satori.connect(alice).transfer(bob.address, ethers.parseEther("100"))
-      ).to.be.revertedWithCustomError(satori, "Locked");
     });
   });
 

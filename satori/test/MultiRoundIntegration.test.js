@@ -912,35 +912,6 @@ describe("Multi-Round Integration", function () {
     });
   });
 
-  // ─── 15. lock mechanics ────────────────────────────────────────────
-
-  describe("lock mechanics across rounds", function () {
-    it("user is locked until next round after predicting", async function () {
-      const { satori, registry, rewards, owner, signers } = await loadFixture(deploySatoriFixture);
-      const [, alice] = signers;
-
-      await setupStreams(satori, registry, owner);
-      await satori.transfer(alice.address, ethers.parseEther("200"));
-      await voteFor(satori, alice, BTC_ID);
-
-      await advanceCadence();
-      await pushValues(registry, 66000, 3600);
-
-      const roundBefore = await satori.getCurrentRound();
-      await predictBoth(satori, alice, 1, 1);
-
-      const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(Number(roundBefore) + 1, "Should be locked until next round");
-
-      // Advance exactly ONE round → unlocked. The lock is a ROUND lock: it
-      // clears in the very next round; no value push belongs here.
-      await advanceRound();
-      const lockedCheck = await satori.lockedUntil(alice.address);
-      const currentRound = await satori.getCurrentRound();
-      expect(Number(lockedCheck)).to.be.lte(Number(currentRound), "Should be unlocked in new round");
-    });
-  });
-
   // ─── 16. eligibility change mid-sequence ───────────────────────────
 
   describe("stream eligibility changes", function () {

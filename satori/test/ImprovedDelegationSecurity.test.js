@@ -49,12 +49,11 @@ describe("Improved Delegation Security", function () {
     it("Should BLOCK initial delegation after user has predicted", async function () {
       // Alice predicts first
       await registry.setValue(streamId, 1000);
-      const currentDate = await satori.getCurrentRound();
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
 
-      // Alice is locked from prediction
+      // Alice is not transfer-locked; having predicted this round is what stops her
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentDate + 1n); // Locked until next round
+      expect(lockedUntil).to.equal(0);
 
       // Alice tries to delegate to Bob - SHOULD FAIL
       await expect(
@@ -63,14 +62,14 @@ describe("Improved Delegation Security", function () {
     });
   });
 
-  describe("Switching Delegates While Locked", function () {
-    it("Should ALLOW switching delegates even when locked by delegation", async function () {
+  describe("Switching Delegates While Delegated", function () {
+    it("Should ALLOW switching delegates while delegated", async function () {
       // Alice delegates to Bob
       await satori.connect(alice).delegatePredictionPower(bob.address);
 
-      // Alice is now locked until undelegation (max uint)
+      // Alice is not transfer-locked
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(2n ** 24n - 1n);
+      expect(lockedUntil).to.equal(0);
 
       // But Alice CAN switch to Carol (Bob hasn't predicted yet)
       await satori.connect(alice).delegatePredictionPower(carol.address);
@@ -87,9 +86,9 @@ describe("Improved Delegation Security", function () {
       await registry.setValue(streamId, 1000);
       await satori.connect(bob).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
 
-      // Alice is locked by delegation (max uint)
+      // Alice is not transfer-locked
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(2n ** 24n - 1n);
+      expect(lockedUntil).to.equal(0);
 
       // Alice tries to switch to Carol - SHOULD FAIL
       await expect(
@@ -137,12 +136,11 @@ describe("Improved Delegation Security", function () {
       ).to.be.revertedWithCustomError(satori, "DelegateActive");
 
       // But Alice CAN undelegate (delegate to address(0))
-      const currentDate = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
-      // Alice is now locked until next round (from undelegation)
+      // Alice is not transfer-locked
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentDate + 1n); // Round + 1
+      expect(lockedUntil).to.equal(0);
 
       // And Alice is no longer delegated
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);

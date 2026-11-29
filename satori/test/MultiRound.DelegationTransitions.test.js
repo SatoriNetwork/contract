@@ -62,10 +62,9 @@ describe("MultiRound: Delegation Transitions", function () {
     // Round C: undelegate
     await advanceToNextRound();
     await registry.setValue(gid, 4000);
-    const roundC = await satori.getCurrentRound();
     await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
     expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
-    expect(await satori.lockedUntil(alice.address)).to.equal(roundC + 1n);
+    expect(await satori.lockedUntil(alice.address)).to.equal(0);
 
     // Round D: close another scoring step, then SETTLE both delegates so the
     // prospective accrual this test is named for actually happens.

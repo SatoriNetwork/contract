@@ -7,6 +7,7 @@ import "../../contracts/next/SatoriToken.sol";
 import {SatoriEngine} from "../../contracts/next/SatoriEngine.sol";
 import "../../contracts/next/SatoriProxy.sol";
 import "../../contracts/next/SatoriHub.sol";
+import {SatoriController} from "../../contracts/next/SatoriController.sol";
 import "../../contracts/SatoriRegistry.sol";
 import "../../contracts/SatoriVoting.sol";
 import "../../contracts/SatoriRewards.sol";
@@ -44,6 +45,7 @@ contract Handler is Test {
     // everything else to `satori` (the hub).
     SatoriHub public satori;
     SatoriToken public satoriToken;
+    SatoriController public controller;
     SatoriEngine public engine;
     SatoriRegistry public registry;
     SatoriVoting public voting;
@@ -335,8 +337,9 @@ contract Handler is Test {
 
         // --- wire (mirrors splitFixture.js) ---
         engine.setHub(address(satori));
-        satoriToken.setController(address(satori));
-        satoriToken.setHook(address(satori));
+        controller = new SatoriController(address(satoriToken), address(satori));
+        satoriToken.setController(address(controller));
+        satoriToken.setHook(address(controller));
 
         voting.setSatoriCore(address(satori));
         voting.setSatoriEngine(address(engine));
@@ -455,6 +458,11 @@ contract Handler is Test {
             // adapter spam-fee, bounty-burn) can pull SATORI via transferFrom.
             vm.prank(actors[i]);
             satoriToken.approve(address(satori), type(uint256).max);
+            // A wallet's tokens count from the round after it is marked
+            // participated (its first stake or prediction; here as the hub
+            // does it): the constructor ends one round on.
+            vm.prank(address(satori));
+            engine.markParticipated(actors[i]);
             _touch(actors[i]);
         }
         _touch(deployer);
@@ -531,6 +539,8 @@ contract Handler is Test {
         bountyGameId = games.binaryGameByStream(bountyStreamId);
         _roundBudgetSlot = _layoutSlot("SatoriRewards", "_roundBudget");
         _noteFeeBurn(satoriToken.totalRewardsMinted() + satoriToken.airdropMinted());
+        // The actors' tokens have now stayed a round, so they count as power.
+        vm.warp(block.timestamp + 1 days);
     }
 
     /// Adds what left supply since `expectedSupply` to the burn ghost. Only for

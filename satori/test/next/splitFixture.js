@@ -13,6 +13,9 @@ const TEST_MARKETING_FEE_RECIPIENT = "0x000000000000000000000000000000000000FEE2
 // upgrade-with-state everywhere except the token), wired together.
 // Mirrors the monolith fixture's children/adapters so the same scenarios run
 // against both for differential parity testing.
+// opts.still (optional): deploy the real SatoriRewards, where only tokens that
+// stayed the round count. The default is the RewardsInstantStill harness (whole
+// balance counts at once), for the suites written before the still rule.
 // opts (optional): { rewardsAdmin, skipDefaultStream, skipNamedAdapter } — a
 // rewards admin distinct from the deployer/governor (default the deployer), and
 // escape hatches for tests that need the pre-initializeDefaultStream state or a
@@ -100,7 +103,7 @@ async function deploySplitFixture(feeBps = 2000, opts = {}) {
   // Marketing recipient passed twice on purpose: the ctor arg initializes the raw
   // implementation, the initialize arg sets the PROXY storage that is actually
   // read (and that the recipient can later rotate). Mirrors scripts/deploy.js.
-  const rewards = await deployProxied("SatoriRewards",
+  const rewards = await deployProxied(opts.still ? "SatoriRewards" : "RewardsInstantStill",
     [await voting.getAddress(), rewardsAdmin, TEST_MARKETING_FEE_RECIPIENT],
     [await voting.getAddress(), rewardsAdmin, tokenAddrEarly, TEST_MARKETING_FEE_RECIPIENT]);
   const registry = await deployProxied("SatoriRegistry", [], [tokenAddrEarly]);
@@ -144,9 +147,15 @@ async function deploySplitFixture(feeBps = 2000, opts = {}) {
   const tokenAddr = await token.getAddress();
 
   // --- wiring ---
+  // The token's controller and hook is SatoriController (no upgrade path): it
+  // mints for the hub, cannot raise a lock, and passes transfers on to the hub
+  // without ever holding one.
+  const controller = await (await ethers.getContractFactory("SatoriController"))
+    .deploy(tokenAddr, hubAddr);
+  await controller.waitForDeployment();
   await engine.connect(owner).setHub(hubAddr);
-  await token.connect(owner).setController(hubAddr);
-  await token.connect(owner).setHook(hubAddr);
+  await token.connect(owner).setController(await controller.getAddress());
+  await token.connect(owner).setHook(await controller.getAddress());
   await token.connect(owner).setAirdrop(await airdrop.getAddress());
 
   await voting.setSatoriCore(hubAddr);
@@ -236,7 +245,7 @@ async function deploySplitFixture(feeBps = 2000, opts = {}) {
 
   return {
     token, engine, hub, voting, rewards, registry, games, bounties, lens,
-    airdrop, merkle, merklePublisher,
+    controller, airdrop, merkle, merklePublisher,
     owner, signers, chainlinkAdapter, uniswapAdapter, customAdapter,
     namedAdapter, namedAdapterId, coined,
   };

@@ -23,9 +23,10 @@
 // writes, which is exactly
 // what the pre-generated path lets a skilled predictor see.
 //
-// DELEGATION. Delegators are SEPARATE accounts by necessity: delegating
-// transfer-locks the balance and zeroes getPredictionPower, so a delegator cannot
-// also predict. The cast covers long tenure, a late joiner on identical terms, a
+// DELEGATION. Delegators are SEPARATE accounts: a staked wallet's tokens count
+// for its predictor, not for itself, so a delegator cannot also predict. Nothing
+// is locked. A wallet's tokens count from the round after its first stake or
+// prediction. The cast covers long tenure, a late joiner on identical terms, a
 // mid-run switcher chasing performance, a hot/cold pair using setAllowedDelegator,
 // and one who drifts in and out repeatedly and so never builds any tenure at all.
 //
@@ -102,7 +103,7 @@ async function main() {
   ];
   P.forEach((p, i) => { p.s = rest[i]; });
 
-  // Delegators. NONE of them predict — delegating zeroes prediction power.
+  // Delegators. NONE of them predict: their tokens count for their predictor.
   const D = [
     { n: "Frank", hold: "45" },   // -> Oracle at r2, never moves. Max tenure.
     { n: "Grace", hold: "36" },   // -> Bob, then chases Oracle at r60. Resets to 0.
@@ -191,10 +192,8 @@ async function main() {
     await advance();
     const cadenceRound = (r % CADENCE) === 0;
 
-    // Someone opens a new stream once their round comes up. This can legitimately
-    // FAIL — paying the creation burn is a transferFrom, and a player who predicted
-    // last round is still transfer-locked — so a failed attempt stays queued and
-    // they simply try again tomorrow, as a real person would.
+    // Someone opens a new stream once their round comes up. A failed attempt stays
+    // queued and they try again the next round, as a real person would.
     for (const p of plan.filter((x) => !x.done && x.round <= r)) {
       const creator = P[p.by].s;
       let rc;

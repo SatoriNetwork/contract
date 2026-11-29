@@ -12,7 +12,7 @@
  */
 
 const { expect } = require("chai");
-const { deploySatoriFixtureNoFee, pack1, VOTE } = require("./fixtures");
+const { deploySatoriFixtureOpts, pack1, VOTE } = require("./fixtures");
 const { ethers } = require("hardhat");
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
@@ -64,7 +64,9 @@ async function drainClaims(satori, who) {
 async function runScenario(useCap) {
   const signers = await ethers.getSigners();
   const [owner, alice, bob, carol, dave, platform] = signers;
-  const fix = await deploySatoriFixtureNoFee();
+  // No fee, and the real SatoriRewards in both runs: the cap harness is the
+  // real rewards with a smaller budget, so the uncapped run must be it too.
+  const fix = await deploySatoriFixtureOpts(0, { still: true });
   const { satori, voting, rewards, registry } = fix;
   if (useCap) await installCapHarness(fix, owner);
 

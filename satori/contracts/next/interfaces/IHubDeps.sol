@@ -28,11 +28,15 @@ interface ISatoriTokenFull {
     function wiringAuthority() external view returns (address);
     function appointAuthority() external view returns (address);
     function hasParticipated(address) external view returns (bool);
-    function lockUntil(address user, uint8 lane) external view returns (uint24);
-    // controller ops
+    /// SatoriController: the only caller of the token's controller-only calls.
+    function controller() external view returns (address);
+}
+
+/// What the hub asks of the token's controller (SatoriController): minting and
+/// the participated mark. Locks are not the hub's to set.
+interface ISatoriController {
     function accrueRewards(uint256 general) external returns (uint256 generalTotal, uint256 fee);
     function rewardMint(address to, uint256 amount) external;
-    function setLock(address user, uint8 lane, uint24 untilRound) external;
     function markParticipated(address user) external;
     function unmarkParticipated(address user) external;
 }
@@ -50,4 +54,7 @@ interface ISatoriEngineView {
     function predictMultipleFor(
         address user, address referrer, SatoriTypes.PredictionRequestWithPayload[] calldata requests
     ) external;
+    function onTransfer(address from, address to, uint256 value) external;
+    function claimedToSelf(address user, uint256 amount) external;
+    function markParticipated(address user) external;
 }

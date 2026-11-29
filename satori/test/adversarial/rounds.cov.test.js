@@ -264,7 +264,7 @@ describe("rounds.cov — adversarial coverage for the rounds subsystem", functio
     expect(await voting.getEligibleGamesAtRound(Rg)).to.deep.equal([]);
     // ...but the predict's side effects still fired:
     expect(await satori.predictedStreamsCount(alice.address, Rg)).to.equal(1n); // slot consumed
-    expect(await satori.lockedUntil(alice.address)).to.equal(Rg + 1n);          // lock set
+    expect(await satori.lockedUntil(alice.address)).to.equal(0n);               // no lock
 
     // Resolve and settle: the burned-round prediction yields zero reward.
     await nextCadencePeriod();

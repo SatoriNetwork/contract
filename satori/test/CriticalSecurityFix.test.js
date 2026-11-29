@@ -34,7 +34,7 @@ describe("Critical Security Fix: Delegation After Prediction", function () {
     await satori.transfer(bob.address, ethers.parseEther("100"));
 
     // Create a data stream. Admin-created with an explicit cadence of 1
-    // (every round): these tests are about the delegation lock, not the
+    // (every round): these tests are about delegating after predicting, not the
     // stream's rhythm, so they keep the every-round write cadence. A public
     // caller could only get cadence >= 2 here.
     const tx = await satori.connect(owner)["createSimpleDataStream(string,address,uint24)"]("Test Stream", owner.address, 720);
@@ -53,9 +53,10 @@ describe("Critical Security Fix: Delegation After Prediction", function () {
       const currentDate = await satori.getCurrentRound();
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
 
-      // Alice is now locked until next round
+      // Alice's tokens are not locked; the round rule is what stops her
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(currentDate + 1n); // Locked until next round
+      expect(lockedUntil).to.equal(0);
+      expect(await satori.predictedStreamsCount(alice.address, currentDate)).to.equal(1);
 
       // Alice tries to delegate to Bob - THIS SHOULD FAIL
       await expect(
@@ -85,9 +86,12 @@ describe("Critical Security Fix: Delegation After Prediction", function () {
       await registry.setValue(streamId, 1000);
       await satori.connect(bob).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
 
-      // Alice cannot delegate again or predict (she's locked via delegation)
+      // Alice is staked, not locked, and cannot predict herself
       const aliceLockedUntil = await satori.lockedUntil(alice.address);
-      expect(aliceLockedUntil).to.equal(2n ** 24n - 1n); // Locked until undelegation
+      expect(aliceLockedUntil).to.equal(0);
+      await expect(
+        satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }])
+      ).to.be.revertedWithCustomError(satori, "Delegated");
     });
 
     it("Should allow delegation after round changes", async function () {
@@ -95,7 +99,7 @@ describe("Critical Security Fix: Delegation After Prediction", function () {
       await registry.setValue(streamId, 1000);
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
 
-      // Alice is locked for round 1
+      // Alice cannot stake in the round she predicted
       await expect(
         satori.connect(alice).delegatePredictionPower(bob.address)
       ).to.be.revertedWithCustomError(satori, "Locked");
@@ -103,7 +107,7 @@ describe("Critical Security Fix: Delegation After Prediction", function () {
       // Advance to round 2
       await time.increase(86400);
 
-      // Now Alice can delegate (lock expired)
+      // Now Alice can delegate (a new round)
       await satori.connect(alice).delegatePredictionPower(bob.address);
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(bob.address);
     });

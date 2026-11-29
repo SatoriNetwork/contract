@@ -23,14 +23,16 @@ async function setup() {
 
 const powerOf = async (rewards, a) => (await rewards.predictionDelegateInfo(a))[1];
 
-function skipEvents(rcpt, token, hub) {
+// TransferHookFailed from the token (a hook that failed with data) or from
+// SatoriController (the hub failed with its full gas): the receipt was not synced.
+function skipEvents(rcpt, token, controller) {
   const names = [];
   for (const log of rcpt.logs) {
-    for (const c of [token, hub]) {
+    for (const c of [token, controller]) {
       if (log.address.toLowerCase() !== c.target.toLowerCase()) continue;
       try {
         const p = c.interface.parseLog(log);
-        if (p && (p.name === "TransferHookFailed" || p.name === "ChildSyncFailed")) names.push(p.name);
+        if (p && p.name === "TransferHookFailed") names.push(p.name);
       } catch (_) {}
     }
   }
@@ -41,7 +43,7 @@ describe("Delegation sync: no gas limit skips it, and a missed one cannot trap a
   this.timeout(600000);
 
   it("at every gas limit, a 1-wei receipt to a delegator either reverts or is synced", async function () {
-    const { token, hub, rewards, alice, bob, dave } = await setup();
+    const { token, controller, rewards, alice, bob, dave } = await setup();
     const before = await powerOf(rewards, bob.address);
 
     const outcome = async (gasLimit) => {
@@ -49,7 +51,7 @@ describe("Delegation sync: no gas limit skips it, and a missed one cannot trap a
       let kind;
       try {
         const rcpt = await (await token.connect(dave).transfer(alice.address, 1n, { gasLimit })).wait();
-        const skipped = skipEvents(rcpt, token, hub);
+        const skipped = skipEvents(rcpt, token, controller);
         const delta = (await powerOf(rewards, bob.address)) - before;
         kind = skipped.length === 0 && delta === 1n ? "synced" : `landed-unsynced(${skipped.join(",")},${delta})`;
       } catch (_) {
@@ -80,19 +82,23 @@ describe("Delegation sync: no gas limit skips it, and a missed one cannot trap a
   });
 
   it("a sender using the node's gas estimate gets a synced receipt", async function () {
-    const { token, hub, rewards, alice, bob, dave } = await setup();
+    const { token, controller, rewards, alice, bob, dave } = await setup();
     const before = await powerOf(rewards, bob.address);
     const est = await token.connect(dave).transfer.estimateGas(alice.address, 1n);
     const rcpt = await (await token.connect(dave).transfer(alice.address, 1n, { gasLimit: est })).wait();
-    expect(skipEvents(rcpt, token, hub)).to.deep.equal([]);
+    expect(skipEvents(rcpt, token, controller)).to.deep.equal([]);
     expect(await powerOf(rewards, bob.address)).to.equal(before + 1n);
   });
 
-  // The cost of not skipping on empty revert data: a hook that fails without a
-  // reason blocks what it hooks. It hooks only delegators, not the hub's fee
-  // intake, and re-pointing the hook recovers.
-  it("a hook that fails without a reason blocks only receipts to delegators, and re-pointing it recovers", async function () {
-    const { token, hub, rewards, owner, alice, bob, carol, dave } = await setup();
+  // The token's own rule, for a hook OTHER than SatoriController (the pointer
+  // can move until freezeHook): a hook that fails without a reason blocks what
+  // it hooks. It hooks only wallets marked participated, not the hub's fee
+  // intake from a wallet that is not, and re-pointing the hook recovers.
+  // SatoriController itself never fails that way: test/LockFree.test.js.
+  it("a foreign hook that fails without a reason blocks only transfers of participants, and re-pointing it recovers", async function () {
+    const { token, hub, rewards, controller, owner, alice, bob, carol, dave } = await setup();
+    expect(await token.hasParticipated(alice.address)).to.equal(true);
+    for (const u of [owner, carol, dave]) expect(await token.hasParticipated(u.address)).to.equal(false);
     expect(await token.hasParticipated(hub.target)).to.equal(false);
     const broken = await (await ethers.getContractFactory("MockTransferHook")).deploy();
     await (await broken.setMode(2)).wait();
@@ -104,19 +110,19 @@ describe("Delegation sync: no gas limit skips it, and a missed one cannot trap a
     await (await hub.connect(owner)["createSimpleDataStream(string,address)"]("fee intake", owner.address)).wait();
     await (await token.connect(carol).transfer(dave.address, 1n)).wait();
 
-    await (await token.connect(owner).setHook(hub.target)).wait();
+    await (await token.connect(owner).setHook(controller.target)).wait();
     await (await token.connect(dave).transfer(alice.address, 1n)).wait();
     expect(await powerOf(rewards, bob.address)).to.equal(E(100) + 1n);
   });
 
   it("a receipt the hook never saw does not stop the delegator undelegating, and the delegate keeps exactly the rest", async function () {
-    const { token, hub, rewards, owner, alice, bob, carol, dave } = await setup();
+    const { token, hub, rewards, controller, owner, alice, bob, carol, dave } = await setup();
     await (await hub.connect(carol).delegatePredictionPower(bob.address)).wait();
     expect(await powerOf(rewards, bob.address)).to.equal(E(150));
 
     await (await token.connect(owner).setHook(ethers.ZeroAddress)).wait();
     await (await token.connect(dave).transfer(alice.address, 1n)).wait();
-    await (await token.connect(owner).setHook(hub.target)).wait();
+    await (await token.connect(owner).setHook(controller.target)).wait();
     expect(await powerOf(rewards, bob.address)).to.equal(E(150));
 
     await expect(hub.connect(alice).delegatePredictionPower(ethers.ZeroAddress))
@@ -132,10 +138,10 @@ describe("Delegation sync: no gas limit skips it, and a missed one cannot trap a
   });
 
   it("a receipt the hook never saw does not stop the delegator switching; the new delegate gets its whole balance", async function () {
-    const { token, hub, rewards, owner, alice, bob, dave, eve } = await setup();
+    const { token, hub, rewards, controller, owner, alice, bob, dave, eve } = await setup();
     await (await token.connect(owner).setHook(ethers.ZeroAddress)).wait();
     await (await token.connect(dave).transfer(alice.address, E(1))).wait();
-    await (await token.connect(owner).setHook(hub.target)).wait();
+    await (await token.connect(owner).setHook(controller.target)).wait();
 
     await (await hub.connect(alice).delegatePredictionPower(eve.address)).wait();
     expect(await powerOf(rewards, bob.address)).to.equal(0n);

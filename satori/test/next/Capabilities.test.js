@@ -148,8 +148,6 @@ describe("Capability flags gate joining, never leaving", () => {
   const ROUND = 86400;
   const E = (n) => ethers.parseEther(String(n));
   const BIT = (i) => 1 << i;
-  const LANE_A = 0;
-  const LOCK_INDEFINITE = 2n ** 24n - 1n;
   const FAR_FUTURE = 4102444800n;
   const RELAY_DELEGATE_PREDICTION = 3;
   const NO_PERMIT = { value: 0n, deadline: 0n, signature: "0x" };
@@ -186,14 +184,14 @@ describe("Capability flags gate joining, never leaving", () => {
     return hub.connect(relayer).relay(req, await user.signTypedData(domain, types, req), NO_PERMIT);
   }
 
-  it("with prediction delegation off, a delegator still leaves (to 0, to itself, by relay) and its tokens move again", async () => {
+  it("with prediction delegation off, a delegator still leaves (to 0, to itself, by relay) and its tokens move", async () => {
     const { token, hub, rewards, owner, signers } = await loadFixture(full);
     const [, alice, bob, dave, carol, relayer, sink] = signers;
     await rewards.connect(owner).setCapabilities(BIT(CAP.DELEGATE_PREDICTION));
     for (const u of [alice, bob, dave]) {
       await token.connect(owner).transfer(u.address, E(100));
       await hub.connect(u).delegatePredictionPower(carol.address);
-      expect(await token.lockUntil(u.address, LANE_A)).to.equal(LOCK_INDEFINITE);
+      expect(await token.transferLockedUntil(u.address)).to.equal(0n);
     }
 
     await rewards.connect(owner).setCapabilities(0);

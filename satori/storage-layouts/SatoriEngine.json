@@ -173,5 +173,12 @@
     "offset": 0,
     "type": "t_mapping(t_uint32,t_int232)",
     "shape": "mapping(uint32/4=>int232/29)"
+  },
+  {
+    "label": "_still",
+    "slot": "19",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_struct(Still)_storage)",
+    "shape": "mapping(address/20=>struct SatoriEngine.Still{round@0.0:uint24/3,low@0.3:uint232/29})"
   }
 ]

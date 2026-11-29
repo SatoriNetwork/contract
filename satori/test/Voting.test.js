@@ -27,7 +27,7 @@ async function getStreamIdFromTx(tx, satoriContract) {
 // your wallet, re-synced by the transfer hook" machinery is gone, and with it
 // the vote lock, delegation, clearVote, the eligible heap and its top-N cap.
 describe("Voting System", function () {
-  let satori, token, voting, rewards, bounties, games;
+  let satori, token, voting, rewards, bounties, games, controller;
   let owner;
   let alice;
   let bob;
@@ -43,7 +43,7 @@ describe("Voting System", function () {
     [owner, alice, bob, carol] = await ethers.getSigners();
 
     const fix = await deploySatoriFixture();
-    ({ satori, token, voting, rewards, bounties, games } = fix);
+    ({ satori, token, voting, rewards, bounties, games, controller } = fix);
     owner = fix.owner;
 
     // Create 4 test streams
@@ -356,7 +356,8 @@ describe("Voting System", function () {
         );
       }
 
-      // Two users with no votes
+      // Two users with no votes, as plain holders: neither has staked or
+      // predicted, so neither is marked participated and no hook runs.
       const user1 = bob;
       const user2 = carol;
 

@@ -147,7 +147,7 @@ describe("Satori Contract", function () {
       let transferCount = 0;
 
       // Round 0: 20 transfers (no predictions yet, should all succeed)
-      console.log("\n=== Round 0: 20 transfers (no locks) ===");
+      console.log("\n=== Round 0: 20 transfers ===");
       for (let i = 0; i < 20; i++) {
         const sender = [alice, bob, carol, dave][i % 4];
         const receiver = [bob, carol, dave, alice][(i + 1) % 4];
@@ -158,39 +158,39 @@ describe("Satori Contract", function () {
       }
       console.log(`Completed ${transferCount} transfers`);
 
-      // Make predictions (locks balances)
-      console.log("\n=== Making predictions (locks balances) ===");
+      // Make predictions (no balance is locked)
+      console.log("\n=== Making predictions ===");
       await registry.setValue(streamId, 1000);
       await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(1) }]);
       await satori.connect(bob).predictMultipleWithPayloads([{ gameId: streamId, payload: pack1(2) }]);
-      console.log("Alice and Bob have made predictions - balances locked");
+      console.log("Alice and Bob have made predictions");
 
-      // Attempt transfers from locked users (should fail)
-      console.log("\n=== Testing locked balance transfers (should fail) ===");
-      await expect(
-        satori.connect(alice).transfer(carol.address, ethers.parseEther("1"))
-      ).to.be.revertedWithCustomError(satori, "Locked");
-      console.log("✓ Locked user (Alice) transfer correctly rejected");
+      // Transfers from users who predicted this round (should succeed: nobody is locked)
+      console.log("\n=== Testing transfers by predictors (should succeed) ===");
+      expect(await satori.lockedUntil(alice.address)).to.equal(0);
+      expect(await satori.lockedUntil(bob.address)).to.equal(0);
+      await satori.connect(alice).transfer(carol.address, ethers.parseEther("1"));
+      transferCount++;
+      console.log("✓ Predictor (Alice) transfer succeeded");
 
-      await expect(
-        satori.connect(bob).transfer(dave.address, ethers.parseEther("1"))
-      ).to.be.revertedWithCustomError(satori, "Locked");
-      console.log("✓ Locked user (Bob) transfer correctly rejected");
+      await satori.connect(bob).transfer(dave.address, ethers.parseEther("1"));
+      transferCount++;
+      console.log("✓ Predictor (Bob) transfer succeeded");
 
-      // Transfers from unlocked users (should succeed)
-      console.log("\n=== Testing unlocked balance transfers (should succeed) ===");
+      // Transfers from users who did not predict (should succeed)
+      console.log("\n=== Testing transfers by non-predictors (should succeed) ===");
       await satori.connect(carol).transfer(dave.address, ethers.parseEther("5"));
       transferCount++;
-      console.log(`✓ Unlocked user (Carol) transfer succeeded. Total transfers: ${transferCount}`);
+      console.log(`✓ Non-predictor (Carol) transfer succeeded. Total transfers: ${transferCount}`);
 
       // End round 0 -> 1
       await time.increase(86400);
       console.log("\n=== Round 0 → 1 ===");
 
-      // Round 1: 20 more transfers (Alice & Bob still locked, only Carol & Dave can transfer)
-      console.log("\n=== Round 1: 20 transfers (only Carol & Dave can transfer) ===");
+      // Round 1: 20 more transfers
+      console.log("\n=== Round 1: 20 transfers ===");
       for (let i = 0; i < 20; i++) {
-        const sender = [dave, carol][i % 2]; // Only unlocked users
+        const sender = [dave, carol][i % 2];
         const receiver = [alice, bob, carol, dave][i % 4];
         const amount = ethers.parseEther("0.5"); // Fixed small amount
 
@@ -203,20 +203,19 @@ describe("Satori Contract", function () {
       await time.increase(86400);
       console.log("\n=== Round 1 → 2 ===");
 
-      // Round 2: a large transfer INTO a still-locked account.
+      // Round 2: a large transfer INTO an account that predicted.
       // (The old "transfers while vote-delegated" leg is gone — vote delegation
       // no longer exists; burnt vote weight cannot follow a balance.)
-      console.log("\n=== Round 2: Large transfer into a locked account ===");
+      console.log("\n=== Round 2: Large transfer into a predictor's account ===");
       const aliceBefore = await satori.balanceOf(alice.address);
 
-      // Carol transfers TO Alice. The prediction lock only blocks the SENDER,
-      // so a locked account can still receive.
+      // Carol transfers TO Alice.
       await satori.connect(carol).transfer(alice.address, ethers.parseEther("100"));
       transferCount++;
 
       const aliceAfter = await satori.balanceOf(alice.address);
       expect(aliceAfter).to.equal(aliceBefore + ethers.parseEther("100"));
-      console.log(`✓ Locked account received correctly. Total transfers: ${transferCount}`);
+      console.log(`✓ Predictor's account received correctly. Total transfers: ${transferCount}`);
 
       // Remaining transfers to reach 50
       console.log("\n=== Completing remaining transfers to reach 50 ===");
@@ -258,8 +257,7 @@ describe("Satori Contract", function () {
       console.log("\n=== TRANSFER STORM TEST COMPLETE ===");
       console.log("Summary:");
       console.log(`- 50 transfers completed across 3 rounds`);
-      console.log(`- Locked balance transfers correctly rejected (2)`);
-      console.log(`- Unlocked transfers succeeded (48)`);
+      console.log(`- Transfers by predictors in their prediction round succeeded (2)`);
       console.log(`- Vote burns correctly removed from circulating balances`);
       console.log(`- No state corruption detected`);
       console.log(`- All balances consistent`);

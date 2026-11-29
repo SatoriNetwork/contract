@@ -87,12 +87,11 @@ describe("Comprehensive Delegation Tests", function () {
       const alicePowerAfter = await rewards.getPredictionPower(alice.address);
       expect(alicePowerAfter).to.equal(ethers.parseEther("450"));
 
-      // Same-round predict blocked by next-round lock from the "undelegate"
-      // call (self-delegate normalizes to lockUntilNextRound).
+      // Alice was never delegated, so her self-delegation unstaked nothing and
+      // she predicts this round.
       await registry.setValue(streamId1, 1000);
-      await expect(
-        satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId1, payload: pack1(1) }])
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId1, payload: pack1(1) }]);
+      expect(await satori.predictedStreamsCount(alice.address, await satori.getCurrentRound())).to.equal(1);
     });
   });
 
@@ -125,9 +124,13 @@ describe("Comprehensive Delegation Tests", function () {
       const round3 = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
-      // Alice is now locked until next round
+      // Alice is not transfer-locked, and cannot predict in the round she undelegated
       const lockedUntil = await satori.lockedUntil(alice.address);
-      expect(lockedUntil).to.equal(round3 + 1n);
+      expect(lockedUntil).to.equal(0);
+      await expect(
+        satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId1, payload: pack1(1) }])
+      ).to.be.revertedWithCustomError(satori, "Locked");
+      expect(await satori.predictedStreamsCount(alice.address, round3)).to.equal(0);
 
       // Advance to round 4
       await time.increase(86400);
@@ -263,17 +266,15 @@ describe("Comprehensive Delegation Tests", function () {
   });
 
   describe("Self-Delegation Normalizes to Undelegated", function () {
-    it("Self-delegation produces same lock state as undelegating via address(0)", async function () {
-      const currentDate = await satori.getCurrentRound();
-
+    it("Self-delegation is the undelegated state and sets no lock", async function () {
       // Alice "self-delegates" — normalized to address(0).
       await satori.connect(alice).delegatePredictionPower(alice.address);
 
       // Storage is at the canonical undelegated value.
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
-      // Lock matches the undelegate path (next-round, not max).
-      expect(await satori.lockedUntil(alice.address)).to.equal(currentDate + 1n);
+      // No transfer lock, as on the undelegate path.
+      expect(await satori.lockedUntil(alice.address)).to.equal(0);
 
       // Alice can predict next round.
       await time.increase(86400);
@@ -292,24 +293,17 @@ describe("Comprehensive Delegation Tests", function () {
       // Alice has combined power
       expect(await rewards.getPredictionPower(alice.address)).to.equal(ethers.parseEther("250"));
 
-      // Same-round predict blocked by next-round lock.
+      // Alice was never delegated, so nothing bars her predicting this round.
       await registry.setValue(streamId1, 1000);
-      await expect(
-        satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId1, payload: pack1(1) }])
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: streamId1, payload: pack1(1) }]);
+      expect(await satori.predictedStreamsCount(alice.address, await satori.getCurrentRound())).to.equal(1);
     });
 
-    it("After self-delegate-normalize, must wait one round before re-delegating", async function () {
-      // Alice "self-delegates" — sets next-round lock.
+    it("After self-delegate-normalize by a wallet that was not delegated, delegating needs no wait", async function () {
+      // Alice "self-delegates": she was not delegated, so nothing was unstaked.
       await satori.connect(alice).delegatePredictionPower(alice.address);
 
-      // Same-round re-delegate blocked by lock.
-      await expect(
-        satori.connect(alice).delegatePredictionPower(bob.address)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-
-      // Next round, lock has expired.
-      await time.increase(86400);
+      // Same-round delegate goes through.
       await satori.connect(alice).delegatePredictionPower(bob.address);
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(bob.address);
 
@@ -382,14 +376,13 @@ describe("Comprehensive Delegation Tests", function () {
       await satori.connect(bob).predictMultipleWithPayloads([{ gameId: streamId1, payload: pack1(1) }]);
 
       // Alice can still undelegate (even though Bob predicted)
-      const currentDate = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
 
       // Verify undelegation
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
-      // Alice is locked until next round
-      expect(await satori.lockedUntil(alice.address)).to.equal(currentDate + 1n);
+      // Alice is not transfer-locked
+      expect(await satori.lockedUntil(alice.address)).to.equal(0);
     });
 
     it("Should handle rapid delegation/undelegation cycles", async function () {
@@ -398,14 +391,13 @@ describe("Comprehensive Delegation Tests", function () {
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(bob.address);
 
       // Undelegate immediately
-      const currentDate = await satori.getCurrentRound();
       await satori.connect(alice).delegatePredictionPower(ethers.ZeroAddress);
       expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(ethers.ZeroAddress);
 
-      // Alice is now locked until next round
-      expect(await satori.lockedUntil(alice.address)).to.equal(currentDate + 1n);
+      // Alice is not transfer-locked
+      expect(await satori.lockedUntil(alice.address)).to.equal(0);
 
-      // Cannot re-delegate while locked
+      // Cannot delegate to another in the round she undelegated
       await expect(
         satori.connect(alice).delegatePredictionPower(carol.address)
       ).to.be.revertedWithCustomError(satori, "Locked");
@@ -444,7 +436,6 @@ describe("Comprehensive Delegation Tests", function () {
       await satori.connect(dave).delegatePredictionPower(alice.address);
 
       // Mass undelegate
-      const currentDate = await satori.getCurrentRound();
       const undelegations = [
         satori.connect(bob).delegatePredictionPower(ethers.ZeroAddress),
         satori.connect(carol).delegatePredictionPower(ethers.ZeroAddress),
@@ -456,10 +447,10 @@ describe("Comprehensive Delegation Tests", function () {
       // Alice back to own power
       expect(await rewards.getPredictionPower(alice.address)).to.equal(ethers.parseEther("100"));
 
-      // All are locked until next round
-      expect(await satori.lockedUntil(bob.address)).to.equal(currentDate + 1n);
-      expect(await satori.lockedUntil(carol.address)).to.equal(currentDate + 1n);
-      expect(await satori.lockedUntil(dave.address)).to.equal(currentDate + 1n);
+      // None is transfer-locked
+      expect(await satori.lockedUntil(bob.address)).to.equal(0);
+      expect(await satori.lockedUntil(carol.address)).to.equal(0);
+      expect(await satori.lockedUntil(dave.address)).to.equal(0);
     });
   });
 });

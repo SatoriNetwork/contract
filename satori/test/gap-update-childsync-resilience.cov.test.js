@@ -1,16 +1,13 @@
-// Gap: SatoriHub.onTokenTransfer per-sync try/catch resilience (ChildSyncFailed).
+// Gap: SatoriHub.onTokenTransfer when the rewards sync fails.
 //
-// PHASE-CLOSE IMPORTANT gap. The transfer hook wraps EACH child sync in its OWN
-// try/catch so a faulty child cannot brick transfers:
-//
-//   try satoriRewards.syncPredictionDelegation(from,to,value) {}
-//   catch { emit ChildSyncFailed(address(satoriRewards), from, to, value); }
-//
-// The load-bearing promise on this IMMUTABLE token: when a sync REVERTS WITH A
-// REASON, (a) the transfer still lands, and (b) a ChildSyncFailed(child, from,
-// to, value) event records the soft desync. A failure with no revert data (out of
-// gas) is not swallowed: it reverts the transfer, so no sender can skip a sync by
-// picking the gas. That side is tested in test/next/DelegationSyncGas.test.js.
+// The transfer hook NEVER HOLDS A TRANSFER. The token's hook is SatoriController
+// (no upgrade path). For a wallet marked participated it passes the transfer to
+// the hub, which calls engine.onTransfer, which calls
+// satoriRewards.syncPredictionDelegation(from,to,value). Whatever goes wrong
+// there, the controller lets the transfer through and emits TransferHookFailed
+// (as the hub once emitted ChildSyncFailed). The cost: that move is unrecorded.
+// The out-of-gas side is tested in test/next/DelegationSyncGas.test.js and
+// test/LockFree.test.js.
 //
 // BURN VOTING SHRANK THE HOOK. There used to be a second arm here —
 // `satoriVoting.syncVoteDelegation(from,to,value)` — because vote weight
@@ -18,16 +15,15 @@
 // is now bought by BURNING tokens, so it can never follow a balance and the
 // voting arm was removed outright: the hook touches rewards and nothing else.
 // The tests that proved "breaking one arm leaves the sibling running" therefore
-// have no sibling left to prove it with. What survives — and is tested below —
-// is the resilience promise itself, plus the new fact that a catastrophically
-// broken VOTING child is not even reachable from a transfer any more.
+// have no sibling left to prove it with. What is tested below is that a broken
+// rewards child holds no transfer, plus the fact that a catastrophically broken VOTING child
+// is not even reachable from a transfer any more.
 //
 // HOW WE FORCE A SYNC TO REVERT:
 // upgrade the target child's OWN proxy (upgradeTo) to RevertingUUPSChild, whose
 // sync hooks revert in-body (ChildBroken). This is the realistic failure mode
 // now that the wholesale-swap lever (setChild) is gone (audit F3): a child that
-// was patched to a buggy implementation. The proxy ADDRESS is unchanged, so the
-// ChildSyncFailed event names the child's canonical address.
+// was patched to a buggy implementation.
 //
 // OBSERVABLE TRANSFER. `recipient` has DELEGATED prediction power to `delegate`,
 // so a healthy rewards child bumps predictionDelegateInfo[delegate].power by
@@ -49,19 +45,8 @@ async function getStreamIdFromTx(tx, satori) {
   throw new Error("DataStreamCreated event missing");
 }
 
-function childSyncFailures(rcpt, satori) {
-  return rcpt.logs
-    .map((log) => {
-      try {
-        return satori.interface.parseLog(log);
-      } catch {
-        return null;
-      }
-    })
-    .filter((p) => p && p.name === "ChildSyncFailed");
-}
 
-describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)", function () {
+describe("Gap: onTokenTransfer child-sync failure (the transfer goes through)", function () {
   // Build a fixture where `recipient`:
   //   - burned a vote on `stream`'s default binary game (so the game carries
   //     permanent weight the transfer must be shown NOT to touch)
@@ -69,7 +54,7 @@ describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)
   // and `payer` is a plain, unlocked holder who can send into `recipient`.
   async function setup() {
     const fix = await loadFixture(deploySatoriFixture);
-    const { satori, voting, rewards, owner } = fix;
+    const { satori, token, voting, rewards, owner } = fix;
     const [, payer, recipient, delegate, authority] = fix.signers;
 
     // Fund the players from the bootstrap mint.
@@ -87,12 +72,9 @@ describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)
     // later balance movement of theirs can raise or lower it.
     await voteFor(satori, recipient, stream);
 
-    // recipient DELEGATES prediction power to `delegate`. This:
-    //   - marks recipient + delegate participants (which is what arms the
-    //     token's transfer hook at all — `vote` deliberately does not),
-    //   - sets predictionDelegateInfo[recipient].delegate = delegate,
-    //   - send-locks recipient (lockUntilUndelegation) — but recipient only
-    //     RECEIVES here, and the lock blocks `from`, not `to`.
+    // recipient DELEGATES prediction power to `delegate`. This sets
+    // predictionDelegateInfo[recipient].delegate = delegate, and marks recipient
+    // participated, which arms the token's transfer hook for it. `vote` does not.
     await satori.connect(recipient).delegatePredictionPower(delegate.address);
 
     // A reverting child IMPLEMENTATION: upgradeTo installs it on a child's proxy
@@ -108,12 +90,11 @@ describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)
     const revVotingAddr = await revVoting.getAddress();
     const revRewardsAddr = await revRewards.getAddress();
 
-    return { satori, voting, rewards, owner, payer, recipient, delegate, authority, stream, game, revVotingAddr, revRewardsAddr };
+    return { satori, token, voting, rewards, owner, payer, recipient, delegate, authority, stream, game, revVotingAddr, revRewardsAddr, controller: fix.controller };
   }
 
-  it("rewards sync revert: transfer lands and emits ChildSyncFailed(rewards,...)", async function () {
-    const { satori, rewards, owner, payer, recipient, revRewardsAddr } = await setup();
-    const REWARDS_ADDR = await rewards.getAddress();
+  it("rewards sync revert: the transfer goes through, and the controller says the hook failed", async function () {
+    const { satori, rewards, owner, payer, recipient, revRewardsAddr, controller } = await setup();
 
     const value = ethers.parseEther("9");
     const payerBefore = await satori.balanceOf(payer.address);
@@ -122,37 +103,19 @@ describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)
     // BREAK the rewards child by upgrading ITS proxy to a reverting impl.
     await rewards.connect(owner).upgradeTo(revRewardsAddr);
 
-    const tx = await satori.connect(payer).transfer(recipient.address, value);
+    // (a) The transfer is not held: no upgrade of a child can stop a holder.
+    await expect(satori.connect(payer).transfer(recipient.address, value))
+      .to.emit(controller, "TransferHookFailed").withArgs(payer.address, recipient.address, value);
 
-    // (a) ChildSyncFailed names the rewards child (its unchanged proxy address).
-    await expect(tx)
-      .to.emit(satori, "ChildSyncFailed")
-      .withArgs(REWARDS_ADDR, payer.address, recipient.address, value);
-
-    // (b) The transfer LANDED despite the failing sync.
+    // (b) The tokens moved.
     expect(await satori.balanceOf(payer.address)).to.equal(payerBefore - value);
     expect(await satori.balanceOf(recipient.address)).to.equal(recipBefore + value);
-  });
-
-  it("exactly one ChildSyncFailed fires, naming the broken child", async function () {
-    // Sanity that breaking the rewards child emits EXACTLY ONE ChildSyncFailed
-    // (not two, not zero) — the arm is neither skipped nor double-counted.
-    const { satori, rewards, owner, payer, recipient, revRewardsAddr } = await setup();
-    const REWARDS_ADDR = await rewards.getAddress();
-    const value = ethers.parseEther("3");
-
-    await rewards.connect(owner).upgradeTo(revRewardsAddr);
-
-    const rcpt = await (await satori.connect(payer).transfer(recipient.address, value)).wait();
-    const failures = childSyncFailures(rcpt, satori);
-    expect(failures.length).to.equal(1);
-    expect(failures[0].args.child).to.equal(REWARDS_ADDR);
   });
 
   it("a catastrophically broken VOTING child is not reachable from a transfer at all", async function () {
     // The voting arm is gone: burn-bought weight cannot follow a balance, so the
     // hook never calls voting. Installing an implementation whose every sync hook
-    // reverts therefore changes nothing — no ChildSyncFailed, and the rewards arm
+    // reverts therefore changes nothing, and the rewards arm
     // still runs. This is the strongest form of the old "one broken child cannot
     // brick transfers" promise: the child is not consulted in the first place.
     const { satori, voting, rewards, owner, payer, recipient, delegate, game, revVotingAddr } = await setup();
@@ -170,7 +133,6 @@ describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)
     const rcpt = await (await satori.connect(payer).transfer(recipient.address, value)).wait();
 
     // (a) NOTHING failed — the broken child was never called.
-    expect(childSyncFailures(rcpt, satori).length).to.equal(0);
 
     // (b) The transfer LANDED.
     expect(await satori.balanceOf(payer.address)).to.equal(payerBefore - value);
@@ -181,7 +143,7 @@ describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)
     expect(delegatePowerAfter - delegatePowerBefore).to.equal(value);
   });
 
-  it("healthy children under multi-actor churn: ChildSyncFailed never fires and the delegate bucket stays exact", async function () {
+  it("healthy children under multi-actor churn: every transfer lands and the delegate bucket stays exact", async function () {
     // Restores the canary from the deleted child-sync PoC. That file's other
     // five cases were vote-delegation and vote-bounty and died with those
     // features; this one did not. The two tests above prove the try/catch at
@@ -232,7 +194,6 @@ describe("Gap: onTokenTransfer child-sync try/catch resilience (ChildSyncFailed)
       const rcpt = await (await satori.connect(from).transfer(to.address, amount)).wait();
 
       // (a) the swallow stayed silent.
-      expect(childSyncFailures(rcpt, satori).length, `iteration ${i}`).to.equal(0);
 
       // (b) the bucket still equals the sum of its delegators' balances.
       const { power, sum } = await bucketVsBalances();

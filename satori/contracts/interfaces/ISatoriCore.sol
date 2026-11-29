@@ -67,25 +67,6 @@ interface ISatoriCore {
 
     function satoriGames() external view returns (address);
 
-    /// @notice Lock the user's balance until they undelegate.
-    function lockUntilUndelegation(address user) external;
-
-    /// @notice Lock the user's balance until the next round.
-    function lockUntilNextRound(address user) external;
-
-    /**
-     * @notice Mark `user` as a protocol participant. Read by
-     *         SatoriToken._update's participation skip-mask to decide whether
-     *         to fire the hub transfer hook (which runs the child sync calls).
-     *         Only SatoriRewards calls it (when a user delegates); the hub
-     *         reverts `Unauthorized` for any other caller.
-     */
-    function markParticipated(address user) external;
-
-    /// @notice Clears the delegator gate (bit 240) for `user`, the symmetric
-    ///         partner of markParticipated. Only rewards calls it, on undelegate.
-    function unmarkParticipated(address user) external;
-
     /**
      * @notice Burn the upfront bounty fee (heavy SATORI tier) from `funder`.
      *         Called by SatoriBounties.fundBounty when a bounty is

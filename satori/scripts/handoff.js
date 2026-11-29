@@ -223,12 +223,7 @@ async function main() {
   }
 
   const slotsDone = SLOTS.every((sl) => sl.now.toLowerCase() === sl.target.toLowerCase());
-  let proposerDone = true;
-  if (A.lockVoteGovernor) {
-    const p = await (await ethers.getContractAt("LockVoteGovernor", A.lockVoteGovernor)).proposer();
-    proposerDone = p.toLowerCase() === newGovernor.toLowerCase();
-  }
-  if (govDone && adminDone && tokensDone && pubDone && loaderDone && slotsDone && proposerDone && rootBal === 0n) {
+  if (govDone && adminDone && tokensDone && pubDone && loaderDone && slotsDone && rootBal === 0n) {
     console.log(`\n== HANDOFF COMPLETE ==`);
     console.log(`\n  The deployer holds no SATORI and no token slot, is not the governor, the lock-vote`);
     console.log(`  proposer or the merkle root publisher; the admin and airdrop loader are ${newAdmin}.`);
@@ -236,7 +231,7 @@ async function main() {
     return;
   }
 
-  if (govDone && adminDone && tokensDone && loaderDone && slotsDone && proposerDone && !pubDone) {
+  if (govDone && adminDone && tokensDone && loaderDone && slotsDone && !pubDone) {
     console.log(`\n== ALMOST — ONE ROLE IS STILL ON THE DEPLOYER ==`);
     console.log(`\n  governor, admin and treasury are handed over, but the merkle`);
     console.log(`  root publisher is still ${pubNow}`);
@@ -297,14 +292,6 @@ async function main() {
         label: `setRootAuthority(${newGovernor})`,
         check: [`pending root is ${newGovernor}`, async () => (await token.pendingRootAuthority()).toLowerCase() === newGovernor.toLowerCase()] });
     }
-    if (A.lockVoteGovernor) {
-      const lockGov = await ethers.getContractAt("LockVoteGovernor", A.lockVoteGovernor);
-      if ((await lockGov.proposer()).toLowerCase() === govNow.toLowerCase()) {
-        rootCalls.push({ to: A.lockVoteGovernor, data: lockGov.interface.encodeFunctionData("transferProposer", [newGovernor]),
-          label: `lockVoteGovernor.transferProposer(${newGovernor})`,
-          check: [`lock-vote proposer is ${newGovernor}`, async () => (await lockGov.proposer()).toLowerCase() === newGovernor.toLowerCase()] });
-      }
-    }
     if (rootBal > 0n) {
       rootCalls.push({ to: A.token, data: token.interface.encodeFunctionData("transfer", [rootBalanceTo, rootBal]),
         label: `transfer(${rootBalanceTo}, ${ethers.formatEther(rootBal)} SATORI)`,
@@ -345,26 +332,6 @@ async function main() {
         n: 3, label: `set airdrop loader to ${newAdmin}`,
         why: "one-step and immediate — loading the table is an operational job, so it follows the admin",
         run: () => airdrop.setAirdropAuthority(newAdmin),
-      });
-    }
-  }
-
-  // 3b. THE LOCK-VOTE PROPOSER — the association's seat on the second voting
-  //     path (docs/design/lock-vote-governor.md). One-step like the admin;
-  //     grouped with it. Skipped silently on a stack whose book predates the
-  //     lock governor, same posture as the merkle block below.
-  if (A.lockVoteGovernor) {
-    const lockGov = await ethers.getContractAt("LockVoteGovernor", A.lockVoteGovernor);
-    const propNow = await lockGov.proposer();
-    if (propNow.toLowerCase() === newGovernor.toLowerCase()) {
-      console.log(`\n  note: lock-vote proposer is already ${newGovernor}.`);
-    } else if (propNow.toLowerCase() !== deployer.address.toLowerCase()) {
-      console.log(`\n  note: lock-vote proposer is ${propNow}, not the deployer — cannot move it from here.`);
-    } else {
-      steps.push({
-        n: 3, label: `set lock-vote proposer to ${newGovernor}`,
-        why: "one-step and immediate — only the association should open lock-vote proposals",
-        run: () => lockGov.transferProposer(newGovernor),
       });
     }
   }

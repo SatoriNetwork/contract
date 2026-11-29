@@ -54,7 +54,10 @@ module.exports = {
       // local address book on (DEV_CHAIN_ID). The previous 1337 override meant a
       // locally-run node reported a chain the UI had no addresses for, so the dapp
       // threw "No addresses for chain 1337" and local dev could not connect.
-      chainId: 31337,
+      // HARDHAT_CHAIN_ID=8453 for a fork test that acts on the live Base token:
+      // its home-chain gate (SatoriToken.onlyHomeChain) reads block.chainid.
+      chainId: Number(process.env.HARDHAT_CHAIN_ID || 31337),
+      chains: { 8453: { hardforkHistory: { cancun: 0 } } },
       allowUnlimitedContractSize: true,
       mining: {
         auto: true,

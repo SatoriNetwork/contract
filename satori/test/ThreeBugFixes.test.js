@@ -209,43 +209,6 @@ describe("Bug Fix Tests", function () {
       await registry.setValue(stream1, 1000);
     });
 
-    it("When lockedUntil == currentDate, predict is allowed but transfer is blocked", async function () {
-      const round = await satori.getCurrentRound();
-
-      // Alice predicts, locking until round + 1
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-      expect(await satori.lockedUntil(alice.address)).to.equal(round + 1n);
-
-      // Advance to round + 1 (lockedUntil == currentDate)
-      await time.increase(86400);
-      const newRound = await satori.getCurrentRound();
-      expect(newRound).to.equal(round + 1n);
-
-      // Transfer should be BLOCKED on expiry day (strict < check for transfers).
-      // alice holds bug2Unit - VOTE = 70 SATORI, so use 50 (below her balance).
-      await expect(
-        satori.connect(alice).transfer(bob.address, ethers.parseEther("50"))
-      ).to.be.revertedWithCustomError(satori, "Locked");
-
-      // But transfer succeeds on day D+1 (one round after expiry)
-      await time.increase(86400);
-      await expect(
-        satori.connect(alice).transfer(bob.address, ethers.parseEther("50"))
-      ).to.not.be.reverted;
-    });
-
-    it("When lockedUntil > currentDate, transfer should be blocked", async function () {
-      const round = await satori.getCurrentRound();
-
-      // Alice predicts, locking until round + 1
-      await satori.connect(alice).predictMultipleWithPayloads([{ gameId: stream1, payload: pack1(UP) }]);
-
-      // Transfer in SAME round (lockedUntil = round + 1 > currentDate = round) - blocked
-      await expect(
-        satori.connect(alice).transfer(bob.address, ethers.parseEther("100"))
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-
     it("predict() allows on expiry day (<=), transfer() blocks on expiry day (<)", async function () {
       // predict() uses: require(lockedUntil[user] <= getCurrentRound(), "Locked")
       // _update() uses: require(lockedUntil[from] < getCurrentRound(), "Locked")

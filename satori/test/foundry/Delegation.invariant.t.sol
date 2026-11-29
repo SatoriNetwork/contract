@@ -35,10 +35,7 @@ import "./Handler.sol";
 contract DelegationInvariantTest is Test {
     Handler public handler;
 
-    /// @dev Lane 0 == LANE_A, the prediction/delegation transfer lock. The
-    ///      constant is `internal` on the hub, so it is restated here. (Lane 1,
-    ///      the old voting lock, is retired — nothing writes it any more.)
-    uint8 internal constant LANE_A = 0;
+
 
     function setUp() public {
         handler = new Handler();
@@ -65,9 +62,9 @@ contract DelegationInvariantTest is Test {
     //         `predictionDelegateInfo[d].power` equals the sum of
     //         `balanceOf(u)` over every `u` where `predictionDelegate[u]
     //         == d`. Catches drift in the lazy sync paths on transfer or
-    //         delegate-rotation — and now also in the undelegate/burn/
-    //         re-delegate round trip that `SatoriHub.vote` performs, which is
-    //         the only path where a delegator's balance can shrink.
+    //         delegate-rotation, and in the path a staker's send or burn
+    //         takes out of the pool (SatoriRewards._stakerSent): a staker's
+    //         tokens are not locked, so its balance can fall at any time.
     // ------------------------------------------------------------------
     function invariant_predictionDelegatedPowerConservation() public view {
         uint256 n = handler.touchedAddressesLength();
@@ -117,35 +114,19 @@ contract DelegationInvariantTest is Test {
     }
 
     // ------------------------------------------------------------------
-    // INV-P3: While a user is prediction-delegated to someone else,
-    //         their lane-A lock must be the sentinel `LOCK_INDEFINITE`
-    //         (= type(uint24).max). Catches a delegate-set path that forgets to
-    //         apply the lock, which would let a delegator transfer/spend tokens
-    //         that are supposed to be staked behind their delegate. (The
-    //         indefinite lock lives on the token and is set via
-    //         hub.lockUntilUndelegation -> LANE_A.)
-    //
-    //         `SatoriHub.vote` lowers this lock for exactly the length of its
-    //         burn and restores it in the same transaction, so the gap is never
-    //         observable here — which is the point of checking it: a vote that
-    //         forgot to restore the lock, or that re-delegated without
-    //         re-applying it, would leave a delegator free to move tokens their
-    //         delegate is still predicting with.
+    // INV-P3: Nobody is ever locked. The token's controller (SatoriController)
+    //         has no call that raises a lock, so whatever the fuzzer drives
+    //         through the hub, every wallet's lanes stay zero. A staker's
+    //         tokens are free; INV-P1 above is what holds the pool to them.
     // ------------------------------------------------------------------
-    function invariant_lockSentinelWhileDelegated() public view {
+    function invariant_nobodyIsLocked() public view {
         uint256 n = handler.touchedAddressesLength();
-        uint256 sentinel = uint256(handler.satoriToken().LOCK_INDEFINITE());
         for (uint256 i = 0; i < n; i++) {
-            address u = handler.touchedAddresses(i);
-            (address d, ) = handler.rewards().predictionDelegateInfo(u);
-            if (d != address(0) && d != u) {
-                // u is delegated to someone else
-                assertEq(
-                    uint256(handler.satoriToken().lockUntil(u, LANE_A)),
-                    sentinel,
-                    "lane-A lock must be the sentinel while prediction-delegated"
-                );
-            }
+            assertEq(
+                uint256(handler.satoriToken().transferLockedUntil(handler.touchedAddresses(i))),
+                0,
+                "no wallet may ever carry a transfer lock"
+            );
         }
     }
 }

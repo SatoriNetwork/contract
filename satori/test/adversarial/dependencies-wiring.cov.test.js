@@ -257,7 +257,7 @@ describe("COV dependencies-wiring: setSatoriCore guards, onlyCore, cross-refs, s
             const owner = f.owner;            // deployer holds bootstrap mint; is a participant after registering adapters
             const alice = f.signers[1];       // will delegate (participant)
             const bob   = f.signers[2];       // delegate
-            const ghost = f.signers[3];       // funded but NEVER participates
+            const ghost = f.signers[3];       // funded but NOT a participant
 
             // Fund alice (so she has a startBalance) and ghost. The deployer
             // (owner) is already a participant, so these seeding transfers run
@@ -265,11 +265,11 @@ describe("COV dependencies-wiring: setSatoriCore guards, onlyCore, cross-refs, s
             await satori.transfer(alice.address, ethers.parseEther("100"));
             await satori.transfer(ghost.address, ethers.parseEther("100"));
 
-            // alice delegates her prediction power to bob -> alice + bob marked
-            // participants; bob's delegate pool == alice's balance (100e18).
+            // alice delegates her prediction power to bob, which marks her
+            // participated; bob's delegate pool == alice's balance (100e18).
             await satori.connect(alice).delegatePredictionPower(bob.address);
 
-            // Sanity: ghost has never participated.
+            // Sanity: ghost is not a participant.
             expect(await satori.hasParticipated(ghost.address)).to.equal(false);
             // alice IS a participant (she delegated).
             expect(await satori.hasParticipated(alice.address)).to.equal(true);

@@ -4,41 +4,23 @@ const { time } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySatoriFixture, pack1, VOTE } = require("./fixtures");
 
 /**
- * Voting while transfer-locked.
+ * Burning to vote while staked (prediction power delegated).
  *
- * Burning to vote moves tokens, so it hits the token's lane-A transfer gate —
- * which is immutable and knows only "locked or not", never why. Two different
- * things set that lock, and they need different treatment:
- *
- *   PREDICTING locks you until round+1, so you cannot shuttle tokens to a second
- *   address and predict again. Burning DESTROYS tokens, so it cannot fund a
- *   second prediction, and `rawPredictionPower` was already snapshotted at
- *   predict time — nothing depends on a predictor's balance holding steady.
- *   Voting here is therefore risk-free and simply allowed.
- *
- *   DELEGATING locks you indefinitely, and that one is load-bearing: the
- *   delegated-power accounting has no correct path for a delegator's balance
- *   FALLING. Its from-side branch decrements only the live power figure, leaving
- *   the deferred rate pool (what the delegate actually predicts against) and the
- *   delegator's checkpoint history untouched — so the delegate would keep
- *   predicting on destroyed tokens for as long as the delegation lasted.
- *
- * The hub resolves that by sequencing three operations the protocol already
- * performs correctly rather than inventing a fourth: undelegate (the tested
- * clean-removal path), burn, re-delegate at the new smaller balance.
+ * Nobody is transfer-locked, so a burn needs no step around a lock. A staker's
+ * burn is a fall in its balance like any send: the transfer hook takes the
+ * burnt amount out of its predictor's pool at once (SatoriRewards._stakerSent)
+ * and the staker stays staked. The hub no longer unstakes and restakes it.
  *
  * THE SEAM THIS FILE EXISTS TO PROVE: a delegate predicts in round R against a
- * pool that includes the delegator; the delegator then votes in R, which closes
- * and reopens their delegation period inside that same round. Both parties then
- * claim. Nobody may be paid twice, and the protocol must not mint more than the
- * round's budget.
+ * pool that includes the delegator; the delegator then votes in R. Both parties
+ * then claim. Nobody may be paid twice, the burnt tokens must stop earning, and
+ * the protocol must not mint more than the round's budget.
  */
 
 const UP = 1;
 
-// The stream here is pure scaffolding — this file is about the transfer lock,
-// the burn-vote and the delegation period seam, all of which are ROUND-level
-// mechanics. It needs an every-round stream so a predict/settle cycle fits into
+// The stream here is pure scaffolding: this file is about the burn-vote and
+// the delegation pool, which are ROUND-level mechanics. It needs an every-round stream so a predict/settle cycle fits into
 // consecutive rounds. Public callers may no longer create cadence-1 streams, so
 // these are created by the ADMIN (`owner`, which is `rewards.admin()`) with an
 // explicit cadence of 1 via the 3-arg overload.
@@ -60,7 +42,7 @@ async function streamIdFrom(tx, satori) {
   throw new Error("DataStreamCreated not found");
 }
 
-describe("voting while transfer-locked", function () {
+describe("voting while staked", function () {
   this.timeout(180000);
 
   let fx, satori, voting, rewards, registry, token, owner, signers;
@@ -71,50 +53,10 @@ describe("voting while transfer-locked", function () {
   });
 
   // ---------------------------------------------------------------------------
-  // The easy case: locked by predicting.
+  // The load-bearing case: staked with a predictor.
   // ---------------------------------------------------------------------------
-  describe("locked by a prediction", function () {
-    it("can still vote, and the lock is left exactly as it was", async function () {
-      const [, alice] = signers;
-      await satori.transfer(alice.address, ethers.parseEther("100"));
-
-      const sid = await streamIdFrom(
-        await satori[ADMIN_CADENCE_1]("S", owner.address, 720), satori);
-      await satori.connect(alice).vote(sid, VOTE);
-
-      await nextRound();
-      await registry.setValue(sid, 100);
-      await satori.connect(alice)
-        .predictMultipleWithPayloads([{ gameId: sid, payload: pack1(UP) }]);
-
-      // Predicting locked her: a plain transfer is refused.
-      const lockAfterPredict = await token.lockUntil(alice.address, 0);
-      expect(lockAfterPredict).to.be.gt(0);
-      await expect(
-        satori.connect(alice).transfer(owner.address, 1n)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-
-      // ...but voting works, because burning cannot fund a second prediction.
-      const weightBefore = await voting.weightOf(sid);
-      const balBefore = await satori.balanceOf(alice.address);
-      await satori.connect(alice).vote(sid, VOTE);
-
-      expect(await voting.weightOf(sid)).to.equal(weightBefore + VOTE);
-      expect(await satori.balanceOf(alice.address)).to.equal(balBefore - VOTE);
-
-      // The lock is restored byte-for-byte — the hub only borrowed it.
-      expect(await token.lockUntil(alice.address, 0)).to.equal(lockAfterPredict);
-      await expect(
-        satori.connect(alice).transfer(owner.address, 1n)
-      ).to.be.revertedWithCustomError(satori, "Locked");
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // The load-bearing case: locked by delegating.
-  // ---------------------------------------------------------------------------
-  describe("locked by prediction delegation", function () {
-    it("votes by leaving and rejoining the pool; delegation survives and power drops by exactly the burn", async function () {
+  describe("staked by prediction delegation", function () {
+    it("votes without leaving the pool; delegation survives and power drops by exactly the burn", async function () {
       const [, alice, bob] = signers;
       await satori.transfer(alice.address, ethers.parseEther("100"));
       await satori.transfer(bob.address, ethers.parseEther("50"));
@@ -128,17 +70,15 @@ describe("voting while transfer-locked", function () {
       const [delBefore] = await rewards.predictionDelegateInfo(alice.address);
       expect(delBefore).to.equal(bob.address);
 
-      // She is indefinitely locked and cannot transfer.
-      await expect(
-        satori.connect(alice).transfer(owner.address, 1n)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // She is not locked.
+      expect(await token.transferLockedUntil(alice.address)).to.equal(0);
 
       const bobPowerBefore = await rewards.getPredictionPower(bob.address);
       const aliceBalBefore = await satori.balanceOf(alice.address);
 
       await satori.connect(alice).vote(sid, VOTE);
 
-      // Still delegated to the same person afterwards — the hub put her back.
+      // Still delegated to the same person afterwards: she never left.
       const [delAfter] = await rewards.predictionDelegateInfo(alice.address);
       expect(delAfter, "delegation must survive the vote").to.equal(bob.address);
 
@@ -154,10 +94,9 @@ describe("voting while transfer-locked", function () {
         "delegate power must drop by exactly the burnt amount"
       ).to.equal(bobPowerBefore - VOTE);
 
-      // And she is locked again, indefinitely, because she is delegated again.
-      await expect(
-        satori.connect(alice).transfer(owner.address, 1n)
-      ).to.be.revertedWithCustomError(satori, "Locked");
+      // And she is still free: a transfer goes through and leaves the pool too.
+      await satori.connect(alice).transfer(owner.address, 1n);
+      expect(await rewards.getPredictionPower(bob.address)).to.equal(bobPowerBefore - VOTE - 1n);
     });
 
     it("a second vote compounds correctly: power tracks the running balance", async function () {
@@ -236,7 +175,7 @@ describe("voting while transfer-locked", function () {
         .to.be.lte(ethers.parseEther("720"));
     });
 
-    it("the round the delegator voted in yields them nothing — the cost is theirs alone", async function () {
+    it("the round the delegator voted in pays them on what stayed: the burnt part earns nothing", async function () {
       const [, alice, bob, carol] = signers;
       await satori.transfer(alice.address, ethers.parseEther("100"));
       await satori.transfer(bob.address, ethers.parseEther("100"));
@@ -252,9 +191,11 @@ describe("voting while transfer-locked", function () {
       await satori.connect(bob)
         .predictMultipleWithPayloads([{ gameId: sid, payload: pack1(UP) }]);
 
-      // Alice votes in R. Her period closes at R, and a closed period pays
-      // through endRound - 1 — so R itself earns her nothing.
+      // Alice votes in R, after Bob predicted with her 100. She stays staked;
+      // the 10 she burnt left before the round ended, so Bob's prediction counts
+      // as 190 of the 200 it was made with, and her stake as the 90 that stayed.
       await satori.connect(alice).vote(sid, VOTE);
+      expect((await rewards.predictionDelegateInfo(alice.address)).delegate).to.equal(bob.address);
 
       await nextRound();
       await registry.setValue(sid, 150);
@@ -262,77 +203,31 @@ describe("voting while transfer-locked", function () {
       await registry.setValue(sid, 200);
       await satori.settlePrediction(bob.address, sid);
 
-      // Bob (the predictor) is still paid for R.
+      // Bob (the predictor) is paid for R: his own 100, plus his fee on Alice's 90.
+      const bobBalBefore = await satori.balanceOf(bob.address);
       await satori.connect(bob).claim();
       expect(await rewards.unclaimedRewards(bob.address)).to.equal(0n);
+      const bobGain = (await satori.balanceOf(bob.address)) - bobBalBefore;
 
-      // Alice forfeited round R's delegator share by voting in it. That share is
-      // simply never claimed — stranded, not redirected — so the cost lands on
-      // her and on nobody else.
+      // Alice is paid for the 90 that stayed, less Bob's fee. The share of the
+      // 10 she burnt is paid to nobody, so the cost lands on her alone.
       const aliceBalBefore = await satori.balanceOf(alice.address);
       await satori.connect(alice).claim();
-      expect(await satori.balanceOf(alice.address),
-        "voting in R forfeits R's delegator yield").to.equal(aliceBalBefore);
-    });
-  });
+      const aliceGain = (await satori.balanceOf(alice.address)) - aliceBalBefore;
+      expect(aliceGain, "the stake that stayed is paid").to.be.gt(0n);
 
-  // ---------------------------------------------------------------------------
-  // Exactly what a locked holder may and may not do. Voting is the ONLY thing
-  // the lock now lets through; everything it guarded before stays guarded.
-  // ---------------------------------------------------------------------------
-  describe("the lock still blocks everything except voting", function () {
-    it("locked by predicting: may vote repeatedly, may not transfer", async function () {
-      const [, alice, bob] = signers;
-      await satori.transfer(alice.address, ethers.parseEther("100"));
+      const feeBps = BigInt(await rewards.effectivePredictorFee(bob.address));
+      const bobParts = 100n * 10000n + 90n * feeBps;
+      const aliceParts = 90n * (10000n - feeBps);
+      const lhs = bobGain * aliceParts, rhs = aliceGain * bobParts;
+      const diff = lhs > rhs ? lhs - rhs : rhs - lhs;
+      expect(diff * 10000n <= (lhs > rhs ? lhs : rhs) * 20n,
+        `bob ${bobGain} : alice ${aliceGain} is not ${bobParts} : ${aliceParts}`).to.equal(true);
 
-      const sid = await streamIdFrom(
-        await satori[ADMIN_CADENCE_1]("S", owner.address, 720), satori);
-      await satori.connect(owner).vote(sid, VOTE);
-
-      await nextRound();
-      await registry.setValue(sid, 100);
-      await satori.connect(alice)
-        .predictMultipleWithPayloads([{ gameId: sid, payload: pack1(UP) }]);
-
-      const lock = await token.lockUntil(alice.address, 0);
-      expect(lock).to.be.gt(0);
-
-      // Voting: allowed, and repeatable.
-      const w = await voting.gameWeight(sid);
-      await satori.connect(alice).vote(sid, VOTE);
-      await satori.connect(alice).vote(sid, VOTE);
-      expect(await voting.gameWeight(sid)).to.equal(w + VOTE * 2n);
-
-      // Transfers: still refused, in both directions of intent.
-      await expect(satori.connect(alice).transfer(bob.address, 1n))
-        .to.be.revertedWithCustomError(satori, "Locked");
-      await satori.connect(alice).approve(bob.address, ethers.MaxUint256);
-      await expect(satori.connect(bob).transferFrom(alice.address, bob.address, 1n))
-        .to.be.revertedWithCustomError(satori, "Locked");
-
-      // The lock itself is untouched by all that voting.
-      expect(await token.lockUntil(alice.address, 0)).to.equal(lock);
-    });
-
-    it("locked by delegating: may vote, may not transfer, stays delegated", async function () {
-      const [, alice, bob] = signers;
-      await satori.transfer(alice.address, ethers.parseEther("100"));
-
-      const sid = await streamIdFrom(
-        await satori[ADMIN_CADENCE_1]("S", owner.address, 720), satori);
-      await satori.connect(owner).vote(sid, VOTE);
-      await satori.connect(alice).delegatePredictionPower(bob.address);
-
-      await satori.connect(alice).vote(sid, VOTE);
-
-      await expect(satori.connect(alice).transfer(bob.address, 1n))
-        .to.be.revertedWithCustomError(satori, "Locked");
-      await satori.connect(alice).approve(bob.address, ethers.MaxUint256);
-      await expect(satori.connect(bob).transferFrom(alice.address, bob.address, 1n))
-        .to.be.revertedWithCustomError(satori, "Locked");
-
-      const [d] = await rewards.predictionDelegateInfo(alice.address);
-      expect(d).to.equal(bob.address);
+      // And the round paid out less than a round in which nothing left: the
+      // burnt 10 of the 200 earned nothing.
+      const full = (await satori.emissionRateNow()) - (await satori.devRateNow());
+      expect(bobGain + aliceGain).to.be.lt(full * 190n / 200n);
     });
   });
 

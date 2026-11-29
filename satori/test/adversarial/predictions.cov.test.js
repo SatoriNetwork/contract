@@ -236,18 +236,18 @@ describe("ADV-COV predictions", function () {
       const denomAfterB = await lens.totalWeightByDirection(s, round, UP);
       expect(denomAfterB).to.be.gt(0n);
 
-      // A undelegates in the SAME round. lockUntilNextRound sets A's
-      // lockedUntil = currentRound + 1.
+      // A undelegates in the SAME round. No transfer lock is set: the hub
+      // records the round A undelegated, and that is what bars A below.
       await satori.connect(a).delegatePredictionPower(ethers.ZeroAddress);
-      expect(await satori.lockedUntil(a.address)).to.equal(round + 1n);
+      expect(await satori.lockedUntil(a.address)).to.equal(0n);
 
-      // (a) A cannot self-predict this round — constraint 8 lock fires.
+      // (a) A cannot self-predict this round: the engine's round rule fires.
       await expect(
         satori.connect(a).predictMultipleWithPayloads([{ gameId: s, payload: pack1(UP) }])
       ).to.be.revertedWithCustomError(satori, "Locked");
 
       // (b) A cannot re-delegate to C this round — the undelegated branch in
-      // delegatePredictionPower re-checks lockedUntil.
+      // delegatePredictionPower re-checks the round A undelegated.
       await expect(
         satori.connect(a).delegatePredictionPower(c.address)
       ).to.be.revertedWithCustomError(satori, "Locked");
@@ -258,9 +258,9 @@ describe("ADV-COV predictions", function () {
       // A never acquired a predict slot this round.
       expect(await satori.predictedStreamsCount(a.address, round)).to.equal(0n);
 
-      // Next round: A is unlocked and can act normally (delegate to C). The
-      // lock is exactly ONE round (lockedUntil == round + 1) — a lock deadline,
-      // not a value cadence — so this advance is deliberately NOT doubled.
+      // Next round: A can act normally (delegate to C). The bar is exactly
+      // ONE round (a round rule, not a value cadence), so this advance is
+      // deliberately NOT doubled.
       await advanceOneDay();
       await satori.connect(a).delegatePredictionPower(c.address);
       const cPower = await rewards.getPredictionPower(c.address);

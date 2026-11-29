@@ -43,7 +43,6 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
 
     uint256 public deploymentRound;
 
-    uint8   public constant LANE_PREDICT = 0;
     uint32  public constant DEFAULT_STREAM_ID = 1;
 
     // ------------------------------------------------------------------
@@ -135,6 +134,15 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     /// @notice Per-game net prediction flow of a named stream: UP adds the
     ///         predictor's `_effectiveRaw` per-game power, DOWN subtracts.
     mapping(uint32 => int232) public namedCounter;
+
+    /// The lowest balance a participating wallet has held in `round` so far, written by
+    /// `onTransfer` on its first move of a round and on every fall after.
+    /// Appended.
+    struct Still {
+        uint24  round;
+        uint232 low;
+    }
+    mapping(address => Still) internal _still;
 
     // Curve + controller constants (storage-neutral — `constant`s never occupy slots).
     // Tunable rational S-curve W(streak, h, g, r, b)·SCALE (design §A), h = max(f, threshold):
@@ -634,6 +642,80 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     }
 
     // ------------------------------------------------------------------
+    // Still balance: only tokens that stayed the round count as power
+    // ------------------------------------------------------------------
+
+    /// The token's transfer hook, by way of SatoriController and the hub, for a
+    /// wallet marked participated (at its first stake or prediction). Records the
+    /// round's lowest balance, then hands rewards the marked sides (zero for
+    /// one that is not, as for a mint or a burn). Must not fail, nor outgrow
+    /// SatoriController.HOOK_GAS: the transfer goes through all the same, and a
+    /// move that went unrecorded could count twice.
+    function onTransfer(address from, address to, uint256 value) external onlyHub {
+        // A zero-value move and a transfer to oneself change nothing.
+        if (value == 0 || from == to) return;
+        uint24 today = uint24(_currentRound());
+        if (token.hasParticipated(from)) {
+            uint256 bal = token.balanceOf(from);
+            Still storage s = _still[from];
+            if (s.round != today) { s.round = today; s.low = uint232(bal); }
+            else if (bal < s.low) s.low = uint232(bal);
+        } else {
+            from = address(0);
+        }
+        if (token.hasParticipated(to)) {
+            Still storage s = _still[to];
+            // The round's first move is a receipt: what was there before it is
+            // what the round began with.
+            if (s.round != today) { s.round = today; s.low = uint232(token.balanceOf(to) - value); }
+        } else {
+            to = address(0);
+        }
+        satoriRewards.syncPredictionDelegation(from, to, value);
+    }
+
+    /// A wallet stakes (the hub calls this) or predicts: marked participated in
+    /// the token if it is not, so the transfer hook reports its moves. Marked
+    /// now, it counts from the next round: nothing watched how its tokens got
+    /// here.
+    function markParticipated(address user) external onlyHub {
+        _markParticipated(user, _currentRound());
+    }
+
+    /// True if it marked the wallet now.
+    function _markParticipated(address user, uint256 round) private returns (bool) {
+        if (token.hasParticipated(user)) return false;
+        hub.markParticipated(user);
+        _still[user] = Still(uint24(round), 0);
+        return true;
+    }
+
+    /// The part of a wallet's balance that counts as power: the lowest it has
+    /// been this round, and nothing for a wallet not marked participated.
+    function stillBalance(address user) external view returns (uint256 bal) {
+        if (!token.hasParticipated(user)) return 0;
+        bal = token.balanceOf(user);
+        Still storage s = _still[user];
+        if (s.round == _currentRound() && s.low < bal) bal = s.low;
+    }
+
+    /// Rewards minted to their owner's own wallet (every claim comes through the
+    /// hub: SatoriHub._toSelf) go on counting this round, as they did unclaimed.
+    /// Never above what the wallet holds, so nothing else that arrived this round
+    /// counts with them. Not a staker's: its unclaimed rewards count for nothing,
+    /// and its receipts join its stake from the next round as before.
+    function claimedToSelf(address user, uint256 amount) external onlyHub {
+        Still storage s = _still[user];
+        // No move recorded this round: a marked wallet's whole balance counts
+        // already. (A wallet not yet marked counts nothing from its balance until
+        // the round after its first stake or prediction, these tokens included.)
+        if (s.round != uint24(_currentRound()) || _predictionDelegate(user) != address(0)) return;
+        uint256 bal = token.balanceOf(user);
+        uint256 low = uint256(s.low) + amount;
+        s.low = uint232(low < bal ? low : bal);
+    }
+
+    // ------------------------------------------------------------------
     // Predict
     // ------------------------------------------------------------------
 
@@ -667,11 +749,6 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
         address user,
         SatoriTypes.PredictionRequestWithPayload[] calldata requests
     ) internal {
-        // Deliberately NOT marked as a participant: predicting neither delegates
-        // prediction power nor makes the predictor's balance affect anyone else's
-        // pool, so the transfer hook (prediction-delegation sync only) has nothing
-        // to do for a plain predictor. Only delegating out marks you, in
-        // rewards.delegatePredictionPower.
         if (requests.length == 0) revert EmptyBatch();
 
         address delegate = _predictionDelegate(user);
@@ -681,7 +758,11 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
         uint256 hourNow = block.timestamp / 3600;
 
         if (predictedStreamsCount[user][round] != 0) revert AlreadyPredicted();
-        if (uint256(token.lockUntil(user, LANE_PREDICT)) > round) revert Locked();
+        {
+            (, uint24 undelegatedRound) = hub.lastPredictionDelegation(user);
+            if (undelegatedRound == round) revert Locked();
+        }
+        bool first = _markParticipated(user, round);
 
         // NO MINIMUM TO PLAY. A wallet holding nothing may predict, and will earn
         // nothing for it, because reward weight is power x multiplier and its power
@@ -704,9 +785,14 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
         // gas. Computed ONCE per batch from TOTAL power: the per-stream share is
         // total power divided across the batch's eligible games, so testing against
         // that would punish a user for predicting several games at once.
-        bool aboveFloor = predictionPower >= hub.farmingThreshold();
+        //
+        // A wallet this prediction marked counts nothing this round (nothing
+        // watched how its tokens got here), but its first right call still
+        // starts its streak, as it did before the still rule: for that one
+        // prediction the threshold reads its whole balance (the owner,
+        // 2026-11-27). A marked wallet's later receipts get no such pass.
+        bool aboveFloor = predictionPower + (first ? token.balanceOf(user) : 0) >= hub.farmingThreshold();
 
-        hub.engineLock(user, uint24(round + 1));
         predictedStreamsCount[user][round] = requests.length;
 
         uint32[] memory streamIds = new uint32[](requests.length);

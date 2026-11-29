@@ -229,5 +229,12 @@
     "offset": 0,
     "type": "t_address",
     "shape": "address/20"
+  },
+  {
+    "label": "_roundStake",
+    "slot": "32",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_uint256,t_struct(RoundStake)_storage))",
+    "shape": "mapping(address/20=>mapping(uint256/32=>struct SatoriRewards.RoundStake{power@0.0:uint128/16,own@0.16:uint128/16,lostOwn@1.0:uint128/16,lostDel@1.16:uint128/16}))"
   }
 ]
