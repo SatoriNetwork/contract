@@ -557,8 +557,10 @@ describe("[fork] the lock-free cutover on the Base Sepolia deployment", function
 
     it("four of the five staked wallets were locked in the pruned blocks and never since: a list drawn from the blocks the RPC still has would leave them locked", async function () {
       if (!pruned) this.skip();
+      // The kept scan runs on to the finalized block; a pinned fork is judged on its own blocks.
+      const fork = Number(process.env.FORK_BLOCK || Infinity);
       const locked = (when) => new Set(scan.logs.filter((l) => when(l.blockNumber)).map((l) => TOKEN.parseLog(l).args.user));
-      const [early, since] = [locked((b) => b < pruned), locked((b) => b >= pruned)];
+      const [early, since] = [locked((b) => b < pruned), locked((b) => b >= pruned && b <= fork)];
       expect(STAKERS.filter((w) => early.has(w) && !since.has(w))).to.deep.equal(STAKERS.slice(0, 4));
       expect(STAKERS.filter((w) => since.has(w))).to.deep.equal([STAKER2]);
     });
