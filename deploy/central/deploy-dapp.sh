@@ -28,7 +28,9 @@ SSH=(ssh -i "$HOME/.ssh/id_ed25519" -p 2222 -o BatchMode=yes -o ConnectTimeout=1
      -o UserKnownHostsFile="$ROOT/deploy/central/central.known_hosts" -o StrictHostKeyChecking=yes
      root@157.180.104.175)
 TMP=$(mktemp -d)
-trap 'git -C "$ROOT" worktree remove --force "$TMP/tree" 2>/dev/null; rm -rf "$TMP"' EXIT
+# `|| true`: the tree exists only with --ref, and under set -e a failed command ends the trap there, so the
+# script exited 128 after every success and left $TMP behind.
+trap 'git -C "$ROOT" worktree remove --force "$TMP/tree" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }

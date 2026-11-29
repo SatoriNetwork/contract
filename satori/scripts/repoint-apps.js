@@ -8,10 +8,10 @@ const path = require("path");
 const SATORI = path.resolve(__dirname, "../../.."); // the Satori repos, side by side
 const KEYS = ["token", "merkle", "airdrop", "rewards", "engine", "games", "registry", "hub", "lens", "voting"];
 const APPS = [
-  { name: "central (the Satori Network)", file: "central/src/services/base_config.py", branch: "base-upgrade" },
-  // One branch, both chains: mainnet's addresses have their own file.
+  // One branch, both chains: mainnet's addresses have their own file. Lite holds mainnet's alone.
+  { name: "central (the Satori Network)", file: "central/src/services/base_sepolia.py", base: "central/src/services/base_config.py", branch: "main" },
   { name: "the Satori app", file: "satori/src/chain/config.js", base: "satori/src/chain/mainnet.js", branch: "main" },
-  { name: "Satori Lite", file: "neuron/neuron-lite/satorineuron/base_config.py", branch: "base-upgrade" },
+  { name: "Satori Lite", base: "neuron/neuron-lite/satorineuron/base_config.py", branch: "main" },
 ];
 
 // `"token": "0x…"` (Python) or `token: '0x…'` (JS); a key an app does not hold is skipped, a key held twice refused.
@@ -39,7 +39,8 @@ function main() {
   console.log(`book: deployments/${network}.json`);
   let off = 0;
   for (const app of APPS) {
-    const appFile = (network === "base" && app.base) || app.file;
+    const appFile = network === "base" ? app.base : app.file;
+    if (!appFile) continue;
     const file = path.join(SATORI, appFile);
     if (!fs.existsSync(file)) { console.log(`  ${app.name}: ${appFile} not found, skipped`); continue; }
     const { text, changed } = repoint(fs.readFileSync(file, "utf8"), book);

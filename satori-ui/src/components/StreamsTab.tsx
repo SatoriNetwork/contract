@@ -7,6 +7,8 @@ import { formatCadenceLabel, formatCadenceDays } from '../utils/cadence';
 import { useContracts } from '../hooks/useContracts';
 import { CreateStreamArgs, StreamKind } from '../hooks/useVoting';
 import { useAdapters } from '../hooks/useAdapters';
+import { extraAdapters as extraAdaptersFor } from '../lib/extraAdapters';
+import { DEFAULT_CHAIN_ID } from '../contracts/addresses';
 import { useGames, GameWithId, gameDisplayName } from '../hooks/useGames';
 import { useGameAdapters } from '../hooks/useGameAdapters';
 import { useWallet } from '../hooks/useWallet';
@@ -238,7 +240,7 @@ export function StreamsTab({
   }, [contracts]);
   const extraAdapters = namedAdapterId == null
     ? []
-    : adapters.filter((a) => a.id > 3 && a.id !== namedAdapterId);
+    : extraAdaptersFor(adapters, namedAdapterId, DEFAULT_CHAIN_ID);
   const {
     resolveGameId, resolveGameIds,
     getGamesByStream, getGamesByStreams, createGame, predictGame, setGameName, setGameAuthority,
@@ -1802,7 +1804,7 @@ export function StreamsTab({
             {newStreamKind === 'named' && 'Just a name. Its value is the network’s own net prediction flow on this stream’s daily game (UP adds, DOWN subtracts), snapshotted hourly and shown as a shape, never a number. Nothing to configure. One name, shared with Coined.'}
             {newStreamKind === 'custom' && 'Reads from a contract you deployed that implements getValue() returns int256.'}
             {newStreamKind === 'chainlink' && 'Reads from a Chainlink V3 price aggregator. Provide the aggregator address.'}
-            {newStreamKind === 'uniswap' && 'Reads an 8-hour TWAP from a Uniswap V3 pool. Provide the pool address.'}
+            {newStreamKind === 'uniswap' && 'Reads a 30-minute TWAP from a Uniswap V3 pool. Provide the pool address.'}
             {newStreamKind === 'adapter' && selectedAdapter &&
               `Reads from the "${selectedAdapter.name || `Adapter #${selectedAdapter.id}`}" ${selectedAdapter.isCommunity ? 'community' : 'official'} adapter. Provide the data-source address it reads from.`}
           </p>

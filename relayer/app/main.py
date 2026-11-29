@@ -1,3 +1,4 @@
+import math
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -5,6 +6,7 @@ from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .config import settings
 from .fees import policy_ok
@@ -21,7 +23,38 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Satori gasless relayer", lifespan=lifespan)
 
-# The dapp calls this service from the browser, cross-origin (the UI and the
+# Per-IP sliding window over the public endpoints. In-memory on purpose: one
+# relayer process is the V1 shape, and losing counters on restart is harmless.
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+def _client_ip(request: Request) -> str:
+    # Every request arrives through nginx, which sets X-Real-IP to the caller
+    # (deploy/central/games.satorinet.io.nginx.conf); the relayer publishes no
+    # port in deploy/central, so no one else can set it.
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    if request.url.path.startswith("/gasless/"):
+        now = time.monotonic()
+        if len(_hits) > 1000:
+            for k in [k for k, w in _hits.items() if not w or now - w[-1] > 60]:
+                del _hits[k]
+        window = _hits[_client_ip(request)]
+        while window and now - window[0] > 60:
+            window.popleft()
+        if len(window) >= settings.rate_limit_per_minute:
+            retry = max(1, math.ceil(60 - (now - window[0])))
+            return JSONResponse({"detail": "rate limited"}, status_code=429,
+                                headers={"Retry-After": str(retry)})
+        window.append(now)
+    return await call_next(request)
+
+
+# Added after the rate limit, so it wraps it and a 429 reaches the page. The
+# dapp calls this service from the browser, cross-origin (the UI and the
 # relayer are different hosts/ports), so without CORS every fetch is blocked
 # before it leaves the page. Allowed origins are configurable; default "*"
 # because the API is public by design (it holds no per-origin secret — every
@@ -32,25 +65,8 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],
+    expose_headers=["Retry-After"],
 )
-
-# Per-IP sliding window over the public endpoints. In-memory on purpose: one
-# relayer process is the V1 shape, and losing counters on restart is harmless.
-_hits: dict[str, deque] = defaultdict(deque)
-
-
-@app.middleware("http")
-async def rate_limit(request: Request, call_next):
-    if request.url.path.startswith("/gasless/"):
-        ip = request.client.host if request.client else "?"
-        now = time.monotonic()
-        window = _hits[ip]
-        while window and now - window[0] > 60:
-            window.popleft()
-        if len(window) >= settings.rate_limit_per_minute:
-            raise HTTPException(429, "rate limited")
-        window.append(now)
-    return await call_next(request)
 
 
 @app.post("/gasless/quote", response_model=QuoteOut)

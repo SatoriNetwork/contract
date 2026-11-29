@@ -32,7 +32,9 @@ const ROOT_SAFE = {
 // Who holds root and the other token slots on this chain after handoff.js
 // (Base mainnet: Safe #1), and where the outgoing root Safe sends its SATORI.
 const NEW_GOVERNOR = { [BASE_MAINNET]: "0xaCEa49E019ae0c5f3AC8BF2018CdCCAF245f17E6" };
-const COINED = { [BASE_MAINNET]: "0x25bF65628341d354154c3D755D7E8cDb10CA5b6b" };
+// The Coined a fresh deploy builds on: the one coined.cash runs (2026-11-14). The live Base deploy was
+// built on the first, 0x25bF…5b6b; its Coined price adapter 6 reads this one (deployments/base.json).
+const COINED = { [BASE_MAINNET]: "0xa4c83B79746146cb9025aA46Fd0D1ea05dD361d6" };
 const ROOT_BALANCE_TO = { [BASE_MAINNET]: "0x9d84b3d7A30b895E48142222F2069b20484fBe66" }; // wallet 40
 // The fee-splitter inputs per chain (deploy-splitters.js); the same-named env vars override them.
 const SPLITTER_INPUTS = {

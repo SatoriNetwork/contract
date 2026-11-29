@@ -65,6 +65,9 @@ export interface ChainConfig extends ContractAddresses {
   // Coined's indexer for this chain (coined/indexer). Unset = the named-stream
   // name box suggests from Satori's own streams only.
   coinedIndexerUrl?: string;
+  // Registered adapters the create form does not offer: an adapter id is never reused or removed, so one
+  // superseded stays registered. Unset = every adapter is offered.
+  hiddenAdapterIds?: number[];
   // Optional gasless-relayer base URL (see ../../relayer/ and
   // docs/design/gasless-relay.md). When set, a user whose wallet cannot cover
   // gas can pay a SATORI fee instead and the relayer submits for them. Unset =
@@ -242,6 +245,7 @@ const CHAINS: Record<number, ChainConfig> = {
   [PROD_CHAIN_ID]: {
     chainName: 'Base',
     deploymentRound: 20757, // pinned to satori/deployments/base.json
+    hiddenAdapterIds: [4], // Coined price on the first Coined, where holders only exit; 6 reads coined.cash's
     holderGovernor: '0x8D443E43fcf0900Ac19f0C1335eA0D53c6dA406e',
     token: '0xd0a5bFF2789230b0fb1Bd989fc7CE7084c947E17',
     airdrop: '0xD08c6BB90b3Fc96484E51E4BA9a373E15C83C28E',
