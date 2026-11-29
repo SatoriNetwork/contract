@@ -13,6 +13,10 @@ import "./interfaces/IHubDeps.sol";
 import "./SatoriUUPS.sol";
 import "../interfaces/ISatoriEngineNamed.sol";
 
+interface IRewardsWeight {
+    function totalWeightPacked(uint32 gameId, uint256 round) external view returns (uint256);
+}
+
 contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
 
     bool private _initialized;
@@ -144,6 +148,17 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     }
     mapping(address => Still) internal _still;
 
+    /// A game that is not a Sentiment game pays its round's slice to its right
+    /// predictions alone (the owner, 2026-11-27). `_hourWeight[game][hour]` is
+    /// the weight predicted in that hour, UP in the high half, as rewards keeps
+    /// a round's (`totalWeightPacked`): all of an hour's predictions are scored
+    /// on the same two values, so one side of it is right.
+    /// `_rightWeight[game][round]` is the round's right weight plus one, set
+    /// once every hour of it that was predicted in is decided
+    /// (`_rightWeightOf`). Appended.
+    mapping(uint32 => mapping(uint256 => uint256)) internal _hourWeight;
+    mapping(uint32 => mapping(uint256 => uint256)) internal _rightWeight;
+
     // Curve + controller constants (storage-neutral — `constant`s never occupy slots).
     // Tunable rational S-curve W(streak, h, g, r, b)·SCALE (design §A), h = max(f, threshold):
     //   streak <  h :  SCALE·h·streak / ((r+1)·(h + r·(h − streak)))                              (convex dust ramp; W(0)=0 for any r)
@@ -270,7 +285,12 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     // maximum (h <= HDR_STREAK_MASK, g <= TOP_GRADIENT_MAX, b <= TOP_SHIFT_MAX),
     // which needs 37 bits, so bits 41..51 have ALWAYS been zero in every prediction
     // ever packed. `MultiplierOverflow` enforces the narrower bound for free.
-    uint256 internal constant PR_MULT_BITS     = 47;
+    // And 47 -> 46 for PR_UNPAID_OFFSET below, by the same argument.
+    uint256 internal constant PR_MULT_BITS     = 46;
+    /// A right prediction whose payment waits for its round's right weight
+    /// (`_rightWeightOf`). It is scored: its streak is counted and nothing
+    /// scores it again, but its slot is taken only once `_payWin` has paid it.
+    uint256 internal constant PR_UNPAID_OFFSET = 50;
     /// Was the predictor's TOTAL prediction power at or above the farming
     /// threshold when this prediction was made? Read at settle to decide whether a
     /// correct call may advance the streak (docs/design/farming-threshold.md).
@@ -901,6 +921,11 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
                     int232 flow = int232(int256(_effectiveRaw(thisPower)));
                     namedCounter[gameId] += (dir == 1) ? flow : -flow;
                     emit NamedCounterMoved(gameId, namedCounter[gameId]);
+                } else {
+                    // The weight rewards just added to the round, kept by its hour.
+                    uint256 made = _predAt(userPredictions[user][gameId], slotIdx);
+                    uint256 weight = _deriveWeight(_predRaw(made), _predMult(made));
+                    if (weight != 0) _hourWeight[gameId][hourNow] += dir == 1 ? weight << 128 : weight;
                 }
             } else {
                 _scoreAdapterPrediction(user, gameId, impl);
@@ -989,9 +1014,15 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
             bool bEmpty = (_predDir(predB) == 0);
             if      (aEmpty)             idx = 0;
             else if (bEmpty)             idx = 1;
-            else if (_predScored(predA)) idx = 0;
-            else if (_predScored(predB)) idx = 1;
-            else {
+            else if (_predScored(predA) && !_predUnpaid(predA)) idx = 0;
+            else if (_predScored(predB) && !_predUnpaid(predB)) idx = 1;
+            else if (_predScored(predA) || _predScored(predB)) {
+                // Only a held win's slot is free, and its round is not decided
+                // (`_scorePreviousPrediction` just tried): pay it now, on the
+                // round's right weight so far. The older of two.
+                idx = (!_predScored(predB) || (_predScored(predA) && _predRoundDelta(predA) <= _predRoundDelta(predB))) ? 0 : 1;
+                slot = _payWin(user, gameId, slot, idx, true);
+            } else {
                 // Both slots hold LIVE, unsettled predictions, so the write below
                 // DISPLACES one. The new prediction still lands normally — this
                 // branch only chooses the slot — but the displaced bet must be
@@ -1155,7 +1186,8 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     }
 
     function _scorePreviousPrediction(address user, uint32 gameId, uint256 nowRound) internal {
-        uint256 slot = userPredictions[user][gameId];
+        // Held wins first, each once its round is decided.
+        uint256 slot = _payWin(user, gameId, _payWin(user, gameId, userPredictions[user][gameId], 0, false), 1, false);
 
         uint256 predA = _predAt(slot, 0);
         uint256 predB = _predAt(slot, 1);
@@ -1178,7 +1210,6 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
         // weight totals still grow, and a share scored against a partial total overpays.
         if (uint256(predRound) >= nowRound) return;
         uint8   dir        = _predDir(pred);
-        uint32  streamId   = satoriGames.dataStreamId(gameId);
         bool    wasBoosted = _boostedAt(slot, idx);
         // The scoring bands (question 4, decided by the owner), derived live
         // from the stream's cadence and the game's target — nothing stored,
@@ -1199,23 +1230,10 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
         //           early-in-period prediction on a coarse stream still
         //           settles on the very next sample; only late-in-period
         //           (compressing) predictions get pushed to the one after.
-        (uint24 cadMinutes, bool named) = satoriRegistry.streamScoringInfo(streamId);
-        uint256 cadSeconds = uint256(cadMinutes) * 60;
-        uint256 tgtMinutes = uint256(satoriGames.targetMinutes(gameId));
+        (uint32 streamId, uint256 cadSeconds, uint256 tgtMinutes, bool named) = _scoringInfo(gameId);
 
-        int232 anchor; int232 post; bool found; bool anchorEvicted;
-        if (cadSeconds <= SatoriTypes.TIME_UNIT_SECONDS && tgtMinutes < 24 * (cadSeconds / 60)) {
-            // ABC.
-            (anchor, post, found, anchorEvicted) =
-                satoriRegistry.getFirstTwoValuesAfter(streamId, uint256(predHour));
-        } else {
-            // Moment-anchored: wait ceil((target*60 - 1800) / 3600) hours —
-            // the stored target is the ADVERTISED duration, the 30-minute
-            // allowance applied here (design section 4).
-            uint256 waitHours = (tgtMinutes * 60 - 1800 + 3599) / 3600;
-            (anchor, post, found, anchorEvicted) = satoriRegistry.getAnchorFirstAfter(
-                streamId, uint256(predHour), uint256(predHour) + waitHours - 1);
-        }
+        (int232 anchor, int232 post, bool found, bool anchorEvicted) =
+            _scoringValues(streamId, uint256(predHour), cadSeconds, tgtMinutes);
 
         if (!found) {
             if (!anchorEvicted) return;
@@ -1316,7 +1334,18 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
 
             uint256 rawPower = _predRaw(pred);
             scaledWeight = _deriveWeight(rawPower, _predMult(pred));
-            satoriRewards.scoreCorrectPrediction(user, gameId, uint256(predRound), dir, scaledWeight, wasBoosted, named);
+            if (!named && scaledWeight != 0) {
+                uint256 right = _rightWeightOf(gameId, uint256(predRound), false);
+                if (right == 0) {
+                    // Held: scored, and paid by `_payWin` once the round is decided.
+                    userPredictions[user][gameId] = slot | (uint256(1) << (idx * PR_BITS + PR_UNPAID_OFFSET));
+                    emit PredictionScored(user, gameId, uint256(predRound), true, uint256(_slotStreak(slot)), scaledWeight);
+                    return;
+                }
+                _credit(user, gameId, uint256(predRound), dir, scaledWeight, wasBoosted, right);
+            } else {
+                satoriRewards.scoreCorrectPrediction(user, gameId, uint256(predRound), dir, scaledWeight, wasBoosted, named);
+            }
         } else {
             slot = _withStreak(slot, 0);
             userPredictions[user][gameId] = slot;
@@ -1325,6 +1354,116 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
 
         _notifyFinalized(user, uint256(predRound), wasBoosted);
         emit PredictionScored(user, gameId, uint256(predRound), correct, uint256(_slotStreak(slot)), scaledWeight);
+    }
+
+    /// What a game is scored by: its stream, the stream's cadence in seconds,
+    /// its own target in minutes, and whether it is a Sentiment game. None of
+    /// them changes after the game is made.
+    function _scoringInfo(uint32 gameId)
+        internal view returns (uint32 streamId, uint256 cadSeconds, uint256 tgtMinutes, bool named)
+    {
+        streamId = satoriGames.dataStreamId(gameId);
+        uint24 cadMinutes;
+        (cadMinutes, named) = satoriRegistry.streamScoringInfo(streamId);
+        cadSeconds = uint256(cadMinutes) * 60;
+        tgtMinutes = uint256(satoriGames.targetMinutes(gameId));
+    }
+
+    /// The two values a prediction made in `hour` on a game is scored on, by the
+    /// game's band (`_scorePreviousPrediction`):
+    ///   ABC    the first two values after the prediction;
+    ///   plain  the value of its own hour, and the first one at least the
+    ///          target after it: wait ceil((target*60 - 1800) / 3600) hours, the
+    ///          stored target being the ADVERTISED duration and the 30-minute
+    ///          allowance applied here (design section 4).
+    function _scoringValues(uint32 streamId, uint256 hour, uint256 cadSeconds, uint256 tgtMinutes)
+        internal view returns (int232, int232, bool, bool)
+    {
+        if (cadSeconds <= SatoriTypes.TIME_UNIT_SECONDS && tgtMinutes < 24 * (cadSeconds / 60)) {
+            return satoriRegistry.getFirstTwoValuesAfter(streamId, hour);
+        }
+        uint256 waitHours = (tgtMinutes * 60 - 1800 + 3599) / 3600;
+        return satoriRegistry.getAnchorFirstAfter(streamId, hour, hour + waitHours - 1);
+    }
+
+    /// An ended round's right weight on a game that is not a Sentiment game,
+    /// plus one, worked out once and kept; 0 while an hour of the round that
+    /// was predicted in has no second value yet. With `soFar` such an hour
+    /// counts whole instead, and the answer, an upper bound, is not kept. An
+    /// hour whose values have left the registry's ring counts whole too: a
+    /// prediction of it scored before they left may be held. A round whose
+    /// hours do not add up to its weight in rewards was predicted before the
+    /// hours were kept (the upgrade's own round, and those before it): its
+    /// right weight is 0, and it pays as it did, on both sides' weight.
+    function _rightWeightOf(uint32 gameId, uint256 round, bool soFar) internal returns (uint256 rightPlusOne) {
+        rightPlusOne = _rightWeight[gameId][round];
+        if (rightPlusOne != 0) return rightPlusOne;
+        (uint32 streamId, uint256 cadSeconds, uint256 tgtMinutes, ) = _scoringInfo(gameId);
+        uint256 right;
+        uint256 kept;
+        bool undecided;
+        // Last hour first: it is the last decided, so an undecided round ends here early.
+        for (uint256 hour = round * 24 + 24; hour-- > round * 24; ) {
+            uint256 weight = _hourWeight[gameId][hour];
+            if (weight == 0) continue;
+            uint256 up = weight >> 128;
+            uint256 down = uint128(weight);
+            kept += up + down;
+            (int232 anchor, int232 post, bool found, bool anchorEvicted) =
+                _scoringValues(streamId, hour, cadSeconds, tgtMinutes);
+            if (!found) {
+                if (!anchorEvicted) {
+                    if (!soFar) return 0;
+                    undecided = true;
+                }
+                right += up + down;
+            } else if (post > anchor) {
+                right += up;
+            } else if (post < anchor) {
+                right += down;
+            }
+        }
+        if (kept != _roundWeight(gameId, round)) right = 0;
+        rightPlusOne = right + 1;
+        if (!undecided) _rightWeight[gameId][round] = rightPlusOne;
+    }
+
+    /// Both sides' weight of a game's round, as rewards divides its slice.
+    function _roundWeight(uint32 gameId, uint256 round) internal view returns (uint256) {
+        uint256 packed = IRewardsWeight(address(satoriRewards)).totalWeightPacked(gameId, round);
+        return (packed >> 128) + uint128(packed);
+    }
+
+    /// Credits a right prediction on a game that is not a Sentiment game.
+    /// Rewards divides the round's slice by both sides' weight
+    /// (`SatoriRewards._computeReward`), so the weight goes in scaled by that
+    /// over the round's right weight: the slice is then shared by the right
+    /// predictions alone. With no right weight (`rightPlusOne` 1) it goes in as
+    /// it is. A weight is a balance times a multiplier of 37 bits at most, and
+    /// a round's weight the sum of such, so the product is far below 2^256.
+    function _credit(
+        address user, uint32 gameId, uint256 round, uint8 dir, uint256 weight, bool wasBoosted, uint256 rightPlusOne
+    ) internal {
+        if (rightPlusOne > 1) weight = weight * _roundWeight(gameId, round) / (rightPlusOne - 1);
+        satoriRewards.scoreCorrectPrediction(user, gameId, round, dir, weight, wasBoosted, false);
+    }
+
+    /// Pays the held win in slot `idx`, if there is one, once its round is
+    /// decided. `force`: its slot is needed now, so an undecided round pays it
+    /// on its right weight so far, every undecided hour counted whole, which
+    /// is never more than its share.
+    function _payWin(address user, uint32 gameId, uint256 slot, uint256 idx, bool force) internal returns (uint256) {
+        uint256 pred = _predAt(slot, idx);
+        if (!_predUnpaid(pred)) return slot;
+        uint256 round = uint256(_predPoolRound(pred));
+        uint256 right = _rightWeightOf(gameId, round, force);
+        if (right == 0) return slot;
+        slot &= ~(uint256(1) << (idx * PR_BITS + PR_UNPAID_OFFSET));
+        userPredictions[user][gameId] = slot;
+        bool wasBoosted = _boostedAt(slot, idx);
+        _credit(user, gameId, round, _predDir(pred), _deriveWeight(_predRaw(pred), _predMult(pred)), wasBoosted, right);
+        _notifyFinalized(user, round, wasBoosted);
+        return slot;
     }
 
     // ------------------------------------------------------------------
@@ -1403,6 +1542,7 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     function _predMult(uint256 pred)   internal pure returns (uint256){ return (pred >> PR_MULT_OFFSET)   & PR_MULT_MASK; }
     /// Was the predictor above the farming threshold when this was made?
     function _predAboveFloor(uint256 pred) internal pure returns (bool) { return ((pred >> PR_ABOVEFLOOR_OFFSET) & 1) != 0; }
+    function _predUnpaid(uint256 pred) internal pure returns (bool) { return ((pred >> PR_UNPAID_OFFSET) & 1) != 0; }
     function _predRaw(uint256 pred)    internal pure returns (uint256){ return ((pred >> PR_RAW_OFFSET) & PR_RAW_MASK) << PR_RAW_SHIFT; }
 
     function _effectiveRaw(uint256 rawPower) internal pure returns (uint256) {

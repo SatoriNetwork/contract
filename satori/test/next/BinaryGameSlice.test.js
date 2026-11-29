@@ -1,9 +1,12 @@
-// A binary game-round credits at most its slice P (sweep item B4).
+// A binary game-round pays its whole slice P to its right predictions, by weight
+// (the owner, 2026-11-27: a wrong prediction's share goes to those that were right).
 //
 // The engine scores each prediction on the values after its own hour, so on a
 // game other than a Sentiment game an UP at 01:00 and a DOWN at 13:00 can both be
-// right. Such a game divides by both sides' committed weight. (The default game
-// is a Sentiment game and pays pari-mutuel: see CoinedDefaultFlow.test.js.)
+// right. A right prediction is paid P x its weight / the round's right weight,
+// which is known once every hour of the round that was predicted in is decided.
+// Until then a win is scored (streak, slot) and its payment held. (The default
+// game is a Sentiment game and pays pari-mutuel: see CoinedDefaultFlow.test.js.)
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
@@ -17,16 +20,17 @@ const pack1 = (d) => ethers.hexlify(new Uint8Array([d]));
 const E = (n) => ethers.parseEther(String(n));
 
 // The launch bitmap; the admin creates, approves and votes an hourly stream's game.
-async function setup(bobAmount) {
+async function setup(bobAmount, cadenceMinutes = 60) {
   const fix = await deploySplitFixture();
   const { token, hub, rewards, registry, games, voting, owner, signers } = fix;
-  const [alice, bob, provider] = signers.slice(1, 4);
+  const [alice, bob, provider, carol] = signers.slice(1, 5);
   await (await rewards.connect(owner).setCapabilities(1 << 5)).wait();
   await (await token.connect(owner).transfer(alice.address, E(60))).wait();
   await (await token.connect(owner).transfer(bob.address, bobAmount)).wait();
+  await (await token.connect(owner).transfer(carol.address, E(30))).wait();
 
   const rc = await (await hub.connect(owner)["createSimpleDataStream(string,address,uint24)"](
-    "HOURLY-PRICE", provider.address, 60)).wait();
+    "HOURLY-PRICE", provider.address, cadenceMinutes)).wait();
   const sid = rc.logs.map((l) => { try { return registry.interface.parseLog(l); } catch { return null; } })
     .find((p) => p && p.name === "DataStreamCreated").args.streamId;
   const gid = await games.binaryGameByStream(sid);
@@ -40,7 +44,7 @@ async function setup(bobAmount) {
     await time.increaseTo(base + hourIdx * HOUR + 10);
     await (await registry.connect(provider).setValue(sid, v)).wait();
   };
-  return { ...fix, alice, bob, provider, sid, gid, base, R, write };
+  return { ...fix, alice, bob, carol, provider, sid, gid, base, R, write };
 }
 
 const predict = async (engine, user, gid, dir) =>
@@ -64,6 +68,7 @@ function creditsIn(rc, engine, rewards, user) {
         if (p && p.name === "PredictionScored" && p.args.user === user.address) {
           scored.push({ round: p.args.round, correct: p.args.correct });
         }
+        if (p && p.name === "PredictionDisplaced" && p.args.user === user.address) scored.push({ displaced: p.args.round });
       }
     } catch {}
   }
@@ -82,76 +87,170 @@ async function slice(rewards, voting, gid, R) {
 
 const grossUp = (x, bps) => (x * 10000n + (10000n - bps) - 1n) / (10000n - bps);
 
-describe("Binary game slice: no game-round credits more than its slice (B4)", function () {
+describe("Binary game slice: a game-round pays its whole slice to its right predictions", function () {
   this.timeout(300000);
 
-  it("UP at 01:00 and DOWN at 13:00 both win, and together are paid at most the slice", async function () {
-    const { token, hub, engine, rewards, voting, lens, alice, bob, gid, R, write } = await setup(E(60));
+  const weights = async (lens, gid, R, list) =>
+    Promise.all(list.map(([user, dir]) => lens.userWeightByDirection(user.address, gid, R, dir)));
+
+  it("one side right: its predictions share the whole slice, the wrong side's weight is not in the divisor", async function () {
+    const { engine, rewards, voting, lens, alice, bob, carol, gid, R, write } = await setup(E(20));
+    await write(1, 1000n);
+    await predict(engine, alice, gid, UP);
+    await predict(engine, bob, gid, DOWN);
+    await predict(engine, carol, gid, UP);
+    for (let k = 2; k <= 26; k++) await write(k, 1050n);
+
+    const a = await settle(engine, rewards, alice, gid);
+    const b = await settle(engine, rewards, bob, gid);
+    const c = await settle(engine, rewards, carol, gid);
+    expect(a.scored).to.deep.equal([{ round: R, correct: true }]);
+    expect(b.scored).to.deep.equal([{ round: R, correct: false }]);
+    const P = await slice(rewards, voting, gid, R);
+    const [wa, wc] = await weights(lens, gid, R, [[alice, UP], [carol, UP]]);
+    expect(wa).to.equal(2n * wc);
+    expect(a.credit).to.equal((P * wa) / (wa + wc));
+    expect(c.credit).to.equal((P * wc) / (wa + wc));
+    expect(b.credit).to.equal(0n);
+    expect(a.credit + c.credit).to.be.closeTo(P, 2n);
+  });
+
+  it("UP at 01:00 and DOWN at 13:00 both right: together they are paid the whole slice, by weight, a wrong one nothing", async function () {
+    const { token, hub, engine, rewards, voting, lens, alice, bob, carol, gid, R, write } = await setup(E(20));
     await write(1, 1000n);
     await predict(engine, alice, gid, UP);
     for (let k = 2; k <= 12; k++) await write(k, 1000n);
     await write(13, 1100n);
     await predict(engine, bob, gid, DOWN);
+    await predict(engine, carol, gid, UP);   // wrong: 1100 at 13:00, 1050 a day on
     for (let k = 14; k <= 38; k++) await write(k, 1050n);
 
     const issuedBefore = (await hub.emission()).issued;
     const a = await settle(engine, rewards, alice, gid);
     const b = await settle(engine, rewards, bob, gid);
+    const c = await settle(engine, rewards, carol, gid);
     const issued = (await hub.emission()).issued - issuedBefore;
     expect(a.scored).to.deep.equal([{ round: R, correct: true }]);
     expect(b.scored).to.deep.equal([{ round: R, correct: true }]);
+    expect(c.scored).to.deep.equal([{ round: R, correct: false }]);
 
     const P = await slice(rewards, voting, gid, R);
-    const wa = await lens.userWeightByDirection(alice.address, gid, R, UP);
-    const wb = await lens.userWeightByDirection(bob.address, gid, R, DOWN);
-    expect(wa).to.equal(wb);
+    const [wa, wb] = await weights(lens, gid, R, [[alice, UP], [bob, DOWN]]);
+    expect(wa).to.equal(3n * wb);
     expect(a.credit).to.equal((P * wa) / (wa + wb));
     expect(b.credit).to.equal((P * wb) / (wa + wb));
+    expect(c.credit).to.equal(0n);
+    expect(a.credit + b.credit).to.be.closeTo(P, 2n);
     expect(a.credit + b.credit).to.be.lte(P);
     const bps = await token.devFeeBps();
     expect(issued).to.equal(grossUp(a.credit, bps) + grossUp(b.credit, bps));
   });
 
-  it("a dust wallet on the other side is paid its weight's share, not the slice", async function () {
-    const dust = 2n ** 41n;
-    const { engine, rewards, voting, lens, alice, bob, gid, R, write } = await setup(dust);
+  it("a win scored before its round is decided is held: streak counted, nothing credited, paid in full once decided", async function () {
+    const { engine, rewards, voting, lens, alice, bob, gid, R, write } = await setup(E(20));
     await write(1, 1000n);
     await predict(engine, alice, gid, UP);
     for (let k = 2; k <= 12; k++) await write(k, 1000n);
     await write(13, 1100n);
     await predict(engine, bob, gid, DOWN);
+    for (let k = 14; k <= 26; k++) await write(k, 1050n);   // alice's value is in, bob's hour is not decided
+
+    const held = await settle(engine, rewards, alice, gid);
+    expect(held.scored).to.deep.equal([{ round: R, correct: true }]);
+    expect(held.credit).to.equal(0n);
+    expect(await engine.streaks(alice.address, gid)).to.equal(1n);
+    expect(await rewards.unclaimedRewards(alice.address)).to.equal(0n);
+    expect((await settle(engine, rewards, alice, gid)).credit).to.equal(0n);   // still not decided
+
+    for (let k = 27; k <= 38; k++) await write(k, 1050n);
+    const paid = await settle(engine, rewards, alice, gid);
+    expect(paid.scored).to.deep.equal([]);   // scored once
+    const P = await slice(rewards, voting, gid, R);
+    const [wa, wb] = await weights(lens, gid, R, [[alice, UP], [bob, DOWN]]);
+    expect(paid.credit).to.equal((P * wa) / (wa + wb));
+    expect((await settle(engine, rewards, alice, gid)).credit).to.equal(0n);   // paid once
+    expect((await settle(engine, rewards, bob, gid)).credit).to.equal((P * wb) / (wa + wb));
+  });
+
+  it("a wallet predicting every day keeps its two slots: each held win is paid in full at a later prediction", async function () {
+    const { engine, rewards, voting, lens, alice, bob, gid, R, write } = await setup(E(20));
+    // Prices rise day over day at hour 1 (alice, UP, right); bob, DOWN at 23:00 of day 0, is wrong.
+    const v = (idx) => BigInt(1000 + 10 * Math.floor(idx / 24) + (idx % 24 === 23 ? 500 : 0));
+    const receipts = [];
+    for (let idx = 1; idx <= 98; idx++) {
+      await write(idx, v(idx));
+      if (idx % 24 === 1) receipts.push(creditsIn(await predict(engine, alice, gid, UP), engine, rewards, alice));
+      if (idx === 23) await predict(engine, bob, gid, DOWN);
+    }
+    const P0 = await slice(rewards, voting, gid, R);
+    const P1 = await slice(rewards, voting, gid, R + 1n);
+    // day 1's prediction scores day 0's (right) and holds it: 23:00 of day 0 is decided at 47
+    expect(receipts[1]).to.deep.equal({ credit: 0n, scored: [{ round: R, correct: true }] });
+    // day 2's pays day 0's whole slice (bob was wrong) and scores day 1's, alone in its round: paid at once
+    expect(receipts[2].scored).to.deep.equal([{ round: R + 1n, correct: true }]);
+    expect(receipts[2].credit).to.equal(P0 + P1);
+    expect(receipts[3].scored).to.deep.equal([{ round: R + 2n, correct: true }]);
+    expect(receipts[4].scored).to.deep.equal([{ round: R + 3n, correct: true }]);
+    expect(await engine.streaks(alice.address, gid)).to.equal(4n);
+  });
+
+  it("on a daily stream a held win whose slot is needed before its round is decided is paid at once on the right weight so far, never dropped", async function () {
+    const { engine, rewards, voting, lens, alice, bob, carol, gid, R, base, write } = await setup(E(20), 1440);
+    // One value a day, at 12:00. A prediction is scored on the first two values after it.
+    const R1 = R + 1n;
+    await write(12, 1000n);
+    await time.increaseTo(base + 25 * HOUR);
+    await predict(engine, alice, gid, UP);          // day 1, 01:00: the values of day 1 and day 2
+    await predict(engine, carol, gid, DOWN);        // the same two values: wrong
+    await write(36, 1010n);
+    await predict(engine, bob, gid, UP);            // day 1, 12:00: the values of day 2 and day 3
+    await time.increaseTo(base + 49 * HOUR);
+    await predict(engine, alice, gid, UP);          // day 2, 01:00: day 1's cannot be scored yet
+    await write(60, 1020n);
+    await time.increaseTo(base + 73 * HOUR);
+    const [wa, wb, wc] = await weights(lens, gid, R1, [[alice, UP], [bob, UP], [carol, DOWN]]);   // read while the slots still hold them
+    const forced = creditsIn(await predict(engine, alice, gid, UP), engine, rewards, alice);   // day 3, 01:00
+    const P = await slice(rewards, voting, gid, R1);
+    expect(wa).to.equal(3n * wb);
+    expect(wc).to.be.gt(0n);
+    expect(forced.scored).to.deep.equal([{ round: R1, correct: true }]);   // scored, not displaced
+    // carol's hour is decided and she was wrong: her weight is out. bob's is not: it counts whole.
+    expect(forced.credit).to.be.closeTo((P * wa) / (wa + wb), 2n);
+    expect(forced.credit).to.be.gt((P * wa) / (wa + wb + wc));
+
+    await write(84, 1030n);
+    const b = await settle(engine, rewards, bob, gid);
+    expect(b.scored).to.deep.equal([{ round: R1, correct: true }]);
+    expect(b.credit).to.be.closeTo((P * wb) / (wa + wb), 2n);
+    expect(forced.credit + b.credit).to.be.lte(P);
+  });
+
+  it("a round predicted before the hours were kept (the upgrade's) pays as it did, on both sides' weight", async function () {
+    const { engine, rewards, voting, lens, owner, alice, bob, carol, gid, R, base, write } = await setup(E(20));
+    await write(1, 1000n);
+    await predict(engine, alice, gid, UP);
+    for (let k = 2; k <= 12; k++) await write(k, 1000n);
+    await write(13, 1100n);
+    await predict(engine, bob, gid, DOWN);
+    await predict(engine, carol, gid, UP);   // wrong
+    // Alice's hour as the engine before would have left it: not kept.
+    const impl = await (await ethers.getContractFactory("EngineForgetsHours")).deploy();
+    await (await engine.connect(owner).upgradeTo(await impl.getAddress())).wait();
+    const forgetful = await ethers.getContractAt("EngineForgetsHours", engine.target);
+    await (await forgetful.forgetHour(gid, BigInt(base / HOUR) + 1n)).wait();
     for (let k = 14; k <= 38; k++) await write(k, 1050n);
 
     const a = await settle(engine, rewards, alice, gid);
     const b = await settle(engine, rewards, bob, gid);
+    expect(a.scored).to.deep.equal([{ round: R, correct: true }]);
     expect(b.scored).to.deep.equal([{ round: R, correct: true }]);
     const P = await slice(rewards, voting, gid, R);
-    const wa = await lens.userWeightByDirection(alice.address, gid, R, UP);
-    const wb = await lens.userWeightByDirection(bob.address, gid, R, DOWN);
-    expect(b.credit).to.equal((P * wb) / (wa + wb));
-    expect(a.credit).to.equal((P * wa) / (wa + wb));
-    expect(b.credit).to.be.lt(P / 10n ** 6n);
+    const [wa, wb, wc] = await weights(lens, gid, R, [[alice, UP], [bob, DOWN], [carol, UP]]);
+    expect(a.credit).to.equal((P * wa) / (wa + wb + wc));
+    expect(b.credit).to.equal((P * wb) / (wa + wb + wc));
   });
 
-  it("a loser's weight still counts, and is not paid to the winner", async function () {
-    const { engine, rewards, voting, lens, alice, bob, gid, R, write } = await setup(E(60));
-    await write(1, 1000n);
-    await predict(engine, alice, gid, UP);
-    await predict(engine, bob, gid, DOWN);
-    for (let k = 2; k <= 26; k++) await write(k, 1050n);
-
-    const a = await settle(engine, rewards, alice, gid);
-    const b = await settle(engine, rewards, bob, gid);
-    expect(a.scored).to.deep.equal([{ round: R, correct: true }]);
-    expect(b.scored).to.deep.equal([{ round: R, correct: false }]);
-    const P = await slice(rewards, voting, gid, R);
-    const wa = await lens.userWeightByDirection(alice.address, gid, R, UP);
-    const wb = await lens.userWeightByDirection(bob.address, gid, R, DOWN);
-    expect(a.credit).to.equal((P * wa) / (wa + wb));
-    expect(b.credit).to.equal(0n);
-  });
-
-  it("two such rounds right after launch: credits stay within the slices and every claim succeeds", async function () {
+  it("two such rounds right after launch: the credits are the slices and every claim succeeds", async function () {
     const { token, hub, engine, rewards, voting, alice, bob, gid, R, write } = await setup(E(60));
     // Hour-1 prices rise day over day (UP right); hour-13 prices fall (DOWN right).
     const v = (idx) => {
@@ -171,9 +270,8 @@ describe("Binary game slice: no game-round credits more than its slice (B4)", fu
     expect(await token.getCurrentRound()).to.equal(R + 2n);
 
     const sumP = (await slice(rewards, voting, gid, R)) + (await slice(rewards, voting, gid, R + 1n));
-    expect(creditA).to.be.gt(0n);
-    expect(creditB).to.be.gt(0n);
     expect(creditA + creditB).to.be.lte(sumP);
+    expect(creditA + creditB).to.be.closeTo(sumP, 4n);
 
     const ua = await rewards.unclaimedRewards(alice.address);
     const ub = await rewards.unclaimedRewards(bob.address);

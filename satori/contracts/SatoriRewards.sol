@@ -1053,8 +1053,7 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
 
         // Held to the round's end: power that left before it (own tokens sent,
         // staked-in tokens sent or unstaked) no longer counts. The round's totals
-        // keep the full weight, so the lost share is paid to nobody, as a wrong
-        // prediction's is.
+        // keep the full weight, so the lost share is paid to nobody.
         {
             RoundStake storage rs = _roundStake[user][round];
             uint256 lost = uint256(rs.lostOwn) + rs.lostDel;
@@ -1730,6 +1729,9 @@ contract SatoriRewards is ISatoriRewards, ReentrancyGuard, SatoriUUPS {
             // Each prediction is scored on the values after its own hour, so an
             // UP and a DOWN made at different hours of one round can both win:
             // divide by both sides, or the round pays up to twice its slice.
+            // The engine passes a right prediction's weight scaled so that the
+            // slice goes to the round's right predictions alone
+            // (`SatoriEngine._credit`).
             totalWeight += other;
         }
         return (streamPool * userWeight) / totalWeight;

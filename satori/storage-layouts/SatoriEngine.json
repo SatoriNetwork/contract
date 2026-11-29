@@ -180,5 +180,19 @@
     "offset": 0,
     "type": "t_mapping(t_address,t_struct(Still)_storage)",
     "shape": "mapping(address/20=>struct SatoriEngine.Still{round@0.0:uint24/3,low@0.3:uint232/29})"
+  },
+  {
+    "label": "_hourWeight",
+    "slot": "20",
+    "offset": 0,
+    "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
+    "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
+  },
+  {
+    "label": "_rightWeight",
+    "slot": "21",
+    "offset": 0,
+    "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
+    "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
   }
 ]

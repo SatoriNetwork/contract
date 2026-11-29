@@ -52,8 +52,9 @@ interface ISatoriRewards {
      *      accumulator), and credits the predictor's share through the
      *      referral-skimming credit path. No deferred-walk machinery.
      *      `named` is the engine's settle-time `streamScoringInfo` read: a named
-     *      game pays pari-mutuel. Other games divide by both sides' total,
-     *      except the default game, which divides by its own side's.
+     *      game pays pari-mutuel. Other games divide by both sides' total;
+     *      the engine scales a right prediction's weight so that the slice goes
+     *      to the round's right predictions alone (`SatoriEngine._credit`).
      */
     function scoreCorrectPrediction(
         address user,

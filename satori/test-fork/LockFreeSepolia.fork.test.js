@@ -425,7 +425,7 @@ describe("[fork] the lock-free cutover on the Base Sepolia deployment", function
       expect(onSepolia).to.deep.equal(baseBook.implLayouts[baseBook.addresses.engineImpl.toLowerCase()]);
       const built = await layoutOf(TRACKED.find((t) => t.endsWith(":SatoriEngine")));
       expect(diffLayout(onSepolia, built)).to.deep.equal([]);
-      expect(built.slice(onSepolia.length).map((e) => `${e.label} at ${e.slot}`)).to.deep.equal(["_still at 19"]);
+      expect(built.slice(onSepolia.length).map((e) => `${e.label} at ${e.slot}`)).to.deep.equal(["_still at 19", "_hourWeight at 20", "_rightWeight at 21"]);
     });
 
     it("the hub and rewards implementations' recorded layouts are those of Base's, and this build only appends to them", async function () {

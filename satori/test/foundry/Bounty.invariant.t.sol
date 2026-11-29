@@ -110,11 +110,13 @@ contract BountyInvariantTest is Test {
     }
 
     // ------------------------------------------------------------------
-    // INV-B3: Per (stream, token), the in-stream slice (pool + Σ
-    //         roundPots) must not exceed totalFunded for that stream/token.
-    //         per-user unclaimedBounty isn't streamed so we can't attribute
-    //         it back — we check only the stream-side, which should never
-    //         exceed what was funded into that stream.
+    // INV-B3: Per (stream, token), what the stream still holds (pool + Σ
+    //         (roundPot − claimed)) must not exceed totalFunded for that
+    //         stream/token. Whole pots cannot be summed: `roundBountyPot` is
+    //         never lowered (INV-B2), and a share that returns to the pool
+    //         (reclaimStrandedPot, releaseForfeit) is counted in
+    //         `roundBountyPotClaimed` first, so it would count twice, in the
+    //         pool and in its pot. claimed ≤ pot is INV-B4.
     // ------------------------------------------------------------------
     function invariant_perStreamBountyBoundedByFunding() public view {
         _checkPerStream(address(handler.bountyToken()));
@@ -129,12 +131,13 @@ contract BountyInvariantTest is Test {
         for (uint32 s = 1; s <= gameCountU; s++) {
             uint256 streamSide = handler.bounties().pool(s, token);
             for (uint256 r = deployRound; r <= currentRound; r++) {
-                streamSide += handler.bounties().roundBountyPot(s, uint32(r), token);
+                streamSide += handler.bounties().roundBountyPot(s, uint32(r), token)
+                            - handler.bounties().roundBountyPotClaimed(s, uint32(r), token);
             }
             assertLe(
                 streamSide,
                 handler.totalFundedForStreamToken(s, token),
-                "per-stream (pool + roundPots) cannot exceed totalFunded for that (stream, token)"
+                "per-stream (pool + unclaimed pots) cannot exceed totalFunded for that (stream, token)"
             );
         }
     }

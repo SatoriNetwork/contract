@@ -263,6 +263,11 @@ describe("Scoring-walk direction (newest-to-oldest)", function () {
     // 280k -> 300k for the earn-time dev fee (M03): the hub now reports each
     // winning score to the TOKEN (accrueRewards books the fee then), a cold
     // call and two counter writes. Measured 289,304.
-    expect(Number(rc.gasUsed)).to.be.lt(300_000);
+    //
+    // 300k -> 420k for the round's right weight: the first payment of a game's
+    // round reads the weight of its 24 hours and decides each that was predicted
+    // in (SatoriEngine._rightWeightOf), kept for the round's later payments.
+    // Measured 390,474 (289,304 before).
+    expect(Number(rc.gasUsed)).to.be.lt(420_000);
   });
 });
