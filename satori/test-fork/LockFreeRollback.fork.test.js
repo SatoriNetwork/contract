@@ -328,6 +328,9 @@ describe("[fork] rolling the lock-free cutover back on live Base state", functio
     pre.stakerBal = await token.balanceOf(STAKER);
     pre.staker2Bal = await token.balanceOf(STAKER2);
     pre.stakerPool = await poolOf(predictor);
+    // What the staker received since it staked (a claim) is in its balance and not in the pool
+    // until its first send books the wallet's balance: the pool follows the balance from then.
+    pre.unbooked = pre.stakerBal - pre.stakerPool;
     pre.predictedGames = await engine.predictedStreamsCount(predictor, pre.round);
     pre.lock = {};
     pre.marked = {};
@@ -588,10 +591,10 @@ describe("[fork] rolling the lock-free cutover back on live Base state", functio
 
   it("after the rollback a wallet unlocked at the cutover and still staked is free: it sends 1,000 and its predictor's pool still counts them; the old lock calls answer nobody, the Safe included", async function () {
     expect(await lockOf(STAKER)).to.equal(0);
-    expect(await poolOf(predictor)).to.equal(pre.stakerPool - kept.half);
+    expect(await poolOf(predictor)).to.equal(pre.stakerPool + pre.unbooked - kept.half);
     await send(await as(STAKER), c.rich, E(1000));
     expect(await token.balanceOf(STAKER)).to.equal(pre.stakerBal - kept.half - E(1000));
-    expect(await poolOf(predictor)).to.equal(pre.stakerPool - kept.half);
+    expect(await poolOf(predictor)).to.equal(pre.stakerPool + pre.unbooked - kept.half);
     expect(await power(predictor)).to.equal(pre.power - kept.half);
 
     for (const who of [c.anyone, safe]) {
@@ -777,7 +780,7 @@ describe("[fork] rolling the lock-free cutover back on live Base state", functio
     // It shuts the door; it does not take back what went through it.
     expect(await poolOf(c.P.address)).to.equal(E(2800));
     expect(await token.balanceOf(c.N.address)).to.equal(E(1000));
-    expect(await poolOf(predictor)).to.equal(pre.stakerPool - kept.half);
+    expect(await poolOf(predictor)).to.equal(pre.stakerPool + pre.unbooked - kept.half);
     expect(await token.balanceOf(STAKER)).to.equal(pre.stakerBal - kept.half - E(1000));
 
     // That is the staker's own to do: it unstakes and restakes, the pool is its balance

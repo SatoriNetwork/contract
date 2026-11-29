@@ -3992,6 +3992,211 @@
         "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
         "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
       }
+    ],
+    "0xd235099b800c09f7279278f21562e033201ad0b9": [
+      {
+        "label": "_initialized",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "_reentrancyGuard",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "token",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_contract(IEngineToken)",
+        "shape": "contract IEngineToken/20"
+      },
+      {
+        "label": "hub",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_contract(IEngineGateway)",
+        "shape": "contract IEngineGateway/20"
+      },
+      {
+        "label": "satoriVoting",
+        "slot": "4",
+        "offset": 0,
+        "type": "t_contract(ISatoriVoting)",
+        "shape": "contract ISatoriVoting/20"
+      },
+      {
+        "label": "satoriRewards",
+        "slot": "5",
+        "offset": 0,
+        "type": "t_contract(ISatoriRewards)",
+        "shape": "contract ISatoriRewards/20"
+      },
+      {
+        "label": "satoriRegistry",
+        "slot": "6",
+        "offset": 0,
+        "type": "t_contract(ISatoriRegistry)",
+        "shape": "contract ISatoriRegistry/20"
+      },
+      {
+        "label": "satoriGames",
+        "slot": "7",
+        "offset": 0,
+        "type": "t_contract(ISatoriGames)",
+        "shape": "contract ISatoriGames/20"
+      },
+      {
+        "label": "satoriBounties",
+        "slot": "8",
+        "offset": 0,
+        "type": "t_contract(ISatoriBounties)",
+        "shape": "contract ISatoriBounties/20"
+      },
+      {
+        "label": "deploymentRound",
+        "slot": "9",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "_roundState",
+        "slot": "10",
+        "offset": 0,
+        "type": "t_mapping(t_uint256,t_struct(RoundState)_storage)",
+        "shape": "mapping(uint256/32=>struct SatoriEngine.RoundState{predictionCount@0.0:uint64/8})"
+      },
+      {
+        "label": "userPredictions",
+        "slot": "11",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>uint256/32))"
+      },
+      {
+        "label": "predictedStreamsCount",
+        "slot": "12",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "_flowBefore",
+        "slot": "13",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_mapping(t_uint256,t_int232)))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>mapping(uint256/32=>int232/29)))"
+      },
+      {
+        "label": "gameStreakState",
+        "slot": "14",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_struct(GameStreakState)_storage)",
+        "shape": "mapping(uint32/4=>struct SatoriEngine.GameStreakState{threshold@0.0:uint16/2,round@0.2:uint40/5})"
+      },
+      {
+        "label": "_dustSignal",
+        "slot": "15",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_int256))",
+        "shape": "mapping(uint32/4=>mapping(uint256/32=>int256/32))"
+      },
+      {
+        "label": "dustFloor",
+        "slot": "16",
+        "offset": 0,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "topGradient",
+        "slot": "16",
+        "offset": 2,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "bottomGradient",
+        "slot": "16",
+        "offset": 4,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "topShift",
+        "slot": "16",
+        "offset": 6,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "dustTarget",
+        "slot": "16",
+        "offset": 8,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "dustTargetSet",
+        "slot": "16",
+        "offset": 10,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "offchainReporter",
+        "slot": "16",
+        "offset": 11,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "curveOperator",
+        "slot": "17",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "namedCounter",
+        "slot": "18",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_int232)",
+        "shape": "mapping(uint32/4=>int232/29)"
+      },
+      {
+        "label": "_still",
+        "slot": "19",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_struct(Still)_storage)",
+        "shape": "mapping(address/20=>struct SatoriEngine.Still{round@0.0:uint24/3,low@0.3:uint232/29})"
+      },
+      {
+        "label": "_hourWeight",
+        "slot": "20",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "_rightWeight",
+        "slot": "21",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "_keptWin",
+        "slot": "22",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>uint256/32))"
+      }
     ]
   },
   "officialRelayer": "0xDcfb2e1022e1809bd0F28e82ffbCbd198eaDf488"

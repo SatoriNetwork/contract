@@ -194,5 +194,12 @@
     "offset": 0,
     "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
     "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
+  },
+  {
+    "label": "_keptWin",
+    "slot": "22",
+    "offset": 0,
+    "type": "t_mapping(t_address,t_mapping(t_uint32,t_uint256))",
+    "shape": "mapping(address/20=>mapping(uint32/4=>uint256/32))"
   }
 ]

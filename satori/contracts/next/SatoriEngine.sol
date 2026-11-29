@@ -159,6 +159,12 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     mapping(uint32 => mapping(uint256 => uint256)) internal _hourWeight;
     mapping(uint32 => mapping(uint256 => uint256)) internal _rightWeight;
 
+    /// A wallet's held win on a game (`PR_UNPAID_OFFSET`) whose slot it needed
+    /// before the win's round was decided, kept for its payment alone
+    /// (`_payWin`): a word in `userPredictions`' layout, the win at index 0.
+    /// Appended.
+    mapping(address => mapping(uint32 => uint256)) internal _keptWin;
+
     // Curve + controller constants (storage-neutral — `constant`s never occupy slots).
     // Tunable rational S-curve W(streak, h, g, r, b)·SCALE (design §A), h = max(f, threshold):
     //   streak <  h :  SCALE·h·streak / ((r+1)·(h + r·(h − streak)))                              (convex dust ramp; W(0)=0 for any r)
@@ -289,7 +295,8 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     uint256 internal constant PR_MULT_BITS     = 46;
     /// A right prediction whose payment waits for its round's right weight
     /// (`_rightWeightOf`). It is scored: its streak is counted and nothing
-    /// scores it again, but its slot is taken only once `_payWin` has paid it.
+    /// scores it again, but its slot is taken only once `_payWin` has paid it
+    /// or `_makePrediction` has moved it to `_keptWin`.
     uint256 internal constant PR_UNPAID_OFFSET = 50;
     /// Was the predictor's TOTAL prediction power at or above the farming
     /// threshold when this prediction was made? Read at settle to decide whether a
@@ -1018,10 +1025,15 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
             else if (_predScored(predB) && !_predUnpaid(predB)) idx = 1;
             else if (_predScored(predA) || _predScored(predB)) {
                 // Only a held win's slot is free, and its round is not decided
-                // (`_scorePreviousPrediction` just tried): pay it now, on the
-                // round's right weight so far. The older of two.
+                // (`_scorePreviousPrediction` just tried): the win is kept in
+                // `_keptWin`, or paid now if that holds another. The older of
+                // two. Either way the write below takes its slot.
                 idx = (!_predScored(predB) || (_predScored(predA) && _predRoundDelta(predA) <= _predRoundDelta(predB))) ? 0 : 1;
-                slot = _payWin(user, gameId, slot, idx, true);
+                if (_predUnpaid(_keptWin[user][gameId])) {
+                    _payWin(user, gameId, userPredictions[user], idx, true);
+                } else {
+                    _keptWin[user][gameId] = _withBoosted(_predAt(slot, idx), 0, _boostedAt(slot, idx));
+                }
             } else {
                 // Both slots hold LIVE, unsettled predictions, so the write below
                 // DISPLACES one. The new prediction still lands normally — this
@@ -1187,7 +1199,10 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
 
     function _scorePreviousPrediction(address user, uint32 gameId, uint256 nowRound) internal {
         // Held wins first, each once its round is decided.
-        uint256 slot = _payWin(user, gameId, _payWin(user, gameId, userPredictions[user][gameId], 0, false), 1, false);
+        _payWin(user, gameId, _keptWin[user], 0, false);
+        _payWin(user, gameId, userPredictions[user], 0, false);
+        _payWin(user, gameId, userPredictions[user], 1, false);
+        uint256 slot = userPredictions[user][gameId];
 
         uint256 predA = _predAt(slot, 0);
         uint256 predB = _predAt(slot, 1);
@@ -1448,22 +1463,24 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
         satoriRewards.scoreCorrectPrediction(user, gameId, round, dir, weight, wasBoosted, false);
     }
 
-    /// Pays the held win in slot `idx`, if there is one, once its round is
-    /// decided. `force`: its slot is needed now, so an undecided round pays it
-    /// on its right weight so far, every undecided hour counted whole, which
-    /// is never more than its share.
-    function _payWin(address user, uint32 gameId, uint256 slot, uint256 idx, bool force) internal returns (uint256) {
-        uint256 pred = _predAt(slot, idx);
-        if (!_predUnpaid(pred)) return slot;
+    /// Pays the held win at index `idx` of `words[gameId]` (the wallet's
+    /// `userPredictions` or `_keptWin`), if there is one, once its round is
+    /// decided. `force`: an undecided round pays it on its right weight so
+    /// far, every undecided hour counted whole, which is never more than its
+    /// share.
+    function _payWin(
+        address user, uint32 gameId, mapping(uint32 => uint256) storage words, uint256 idx, bool force
+    ) internal {
+        uint256 word = words[gameId];
+        uint256 pred = _predAt(word, idx);
+        if (!_predUnpaid(pred)) return;
         uint256 round = uint256(_predPoolRound(pred));
         uint256 right = _rightWeightOf(gameId, round, force);
-        if (right == 0) return slot;
-        slot &= ~(uint256(1) << (idx * PR_BITS + PR_UNPAID_OFFSET));
-        userPredictions[user][gameId] = slot;
-        bool wasBoosted = _boostedAt(slot, idx);
+        if (right == 0) return;
+        words[gameId] = word & ~(uint256(1) << (idx * PR_BITS + PR_UNPAID_OFFSET));
+        bool wasBoosted = _boostedAt(word, idx);
         _credit(user, gameId, round, _predDir(pred), _deriveWeight(_predRaw(pred), _predMult(pred)), wasBoosted, right);
         _notifyFinalized(user, round, wasBoosted);
-        return slot;
     }
 
     // ------------------------------------------------------------------
