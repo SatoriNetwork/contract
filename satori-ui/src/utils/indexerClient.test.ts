@@ -52,11 +52,16 @@ afterEach(() => {
 });
 
 test('returns null when no indexer is configured, without touching the network', async () => {
+  // The suite's default chain is mainnet, which has an indexer of its own; the dev chain has none.
+  process.env.REACT_APP_CHAIN_ID = '31337';
+  let onDevChain!: typeof import('./indexerClient');
+  jest.isolateModules(() => { onDevChain = require('./indexerClient'); });
+  delete process.env.REACT_APP_CHAIN_ID;
   const fn = mockFetch([]);
-  expect(await indexerLeaderboard()).toBeNull();
-  expect(await indexerSentiment(4)).toBeNull();
-  expect(await indexerBountyPairs()).toBeNull();
-  expect(await indexerReferrals('0x' + '1'.repeat(40))).toBeNull();
+  expect(await onDevChain.indexerLeaderboard()).toBeNull();
+  expect(await onDevChain.indexerSentiment(4)).toBeNull();
+  expect(await onDevChain.indexerBountyPairs()).toBeNull();
+  expect(await onDevChain.indexerReferrals('0x' + '1'.repeat(40))).toBeNull();
   expect(fn).not.toHaveBeenCalled();
 });
 
