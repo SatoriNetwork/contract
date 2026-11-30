@@ -43,10 +43,15 @@ describe('getCoinedIndexerUrl', () => {
 
 describe('coinedIndexer', () => {
   it('returns null and never fetches when no URL is configured', async () => {
+    // The suite's default chain is mainnet, which has a Coined indexer of its own; the dev chain has none.
+    process.env.REACT_APP_CHAIN_ID = '31337';
+    let onDevChain!: typeof coinedIndexer;
+    jest.isolateModules(() => { onDevChain = require('./coinedIndexer').coinedIndexer; });
+    delete process.env.REACT_APP_CHAIN_ID;
     const fn = mockFetch(ok([ROW]));
-    expect(await coinedIndexer.names()).toBeNull();
-    expect(await coinedIndexer.search('bit')).toBeNull();
-    expect(await coinedIndexer.lookalike('bit')).toBeNull();
+    expect(await onDevChain.names()).toBeNull();
+    expect(await onDevChain.search('bit')).toBeNull();
+    expect(await onDevChain.lookalike('bit')).toBeNull();
     expect(fn).not.toHaveBeenCalled();
   });
 
