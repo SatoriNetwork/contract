@@ -71,15 +71,15 @@ describe("Bounty — delegation (v5: bounty surface is predictor-only)", functio
   // power gets 0 bounty (delegated SATORI does not extend bounty reach)" and
   // asserted `bountyStake[predictor] == 0` and `bountyStake[delegator] == 0`
   // after a scenario in which NOBODY had ever called `stakeBountyToken`. With
-  // an empty `userStakedTokens`, `applyBoost` (SatoriBounties L774-777) never
+  // an empty `userStakedTokens`, `applyBoost` (SatoriBounties.sol) never
   // enters its loop, `boosted` stays false, `creditBountyForWin` is never
   // cross-called and `roundBountyPot` is never even dripped — so both zeros
   // were forced by the missing stake and could not fail under ANY change to
   // the bounty or delegation logic. Its in-line justification ("the predictor's
   // bounty userW is 0") also described a SATORI-weighted bounty formula that
-  // A_bounties.md:128 says does not exist ("No SATORI weight in the bounty
-  // share ... pure stake-proportional"). The title is renamed because it
-  // asserted the inverse of the documented rule.
+  // A_bounties.md "What's deliberately NOT in this design" says does not exist
+  // ("No SATORI weight in the bounty share ... pure stake-proportional"). The
+  // title is renamed because it asserted the inverse of the documented rule.
   it("bounty is pure stake-proportional: the 0-own-SATORI predictor who staked takes the WHOLE pot; the delegator who holds all the SATORI but staked nothing gets 0", async function () {
     // Funding a NON-SATORI bounty charges an upfront bountyBurn in SATORI on the
     // first fund of a given (game, token) pair. Give the funder enough SATORI.
@@ -91,7 +91,7 @@ describe("Bounty — delegation (v5: bounty surface is predictor-only)", functio
     await satori.transfer(funder.address, await satori.bountyBurn());
     await bounties.connect(funder).fundBounty(stream, usdAddr, POOL, DRIP);
 
-    // THE OPT-IN (A_bounties.md:30 "Stake is the opt-in ... Zero stake = zero
+    // THE OPT-IN (A_bounties.md "The idea": "Stake is the opt-in ... Zero stake = zero
     // earnings"). Only the predictor stakes. The predictor owns ZERO SATORI —
     // 100% of their prediction power is delegated in from `delegator`, who owns
     // all of it and stakes nothing.

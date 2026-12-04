@@ -189,7 +189,8 @@ describe("rewards-distribution adversarial coverage", function () {
   // -------------------------------------------------------------------------
   // MED: setPredictorFee lock-boundary matrix around the default sentinel.
   //
-  // Per rewards.md:147 and SatoriRewards.setPredictorFee:
+  // Per A_prediction_delegation.md "The score-time split" and
+  // SatoriRewards.setPredictorFee:
   //   - setting 1000 (the default) stores 0 → stays UNLOCKED (a later set works).
   //   - setting 0 stores 1000 → LOCKS (a later set reverts AlreadySet).
   //   - setting any other value stores it → LOCKS.

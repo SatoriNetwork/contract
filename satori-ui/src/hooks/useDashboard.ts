@@ -7,7 +7,7 @@ import { useGasless } from './useGasless';
 import { StreamBasic } from './useStreamList';
 import { useGames, gameDisplayName } from './useGames';
 import { multicallRead } from '../utils/multicall';
-import { explainError, sendPreflighted } from '../utils/errors';
+import { explainError, sendPreflighted, setLockFree } from '../utils/errors';
 import { getCurrentRound } from '../lib/chainValues';
 import { afterTx } from '../lib/afterTx';
 import { indexerGames, indexerLastPredictions } from '../utils/indexerClient';
@@ -35,6 +35,16 @@ export interface DashboardData {
   balance: string;
   claimable: string;
   lockedUntil: number;
+  /// The chain is lock-free: the hub is no longer the token's `controller`, and
+  /// no wallet is ever locked. While false the lock reads and sentences apply.
+  lockFree: boolean;
+  /// The wallet left its prediction delegate this round: the engine takes no
+  /// prediction from it until the next, lock-free or not.
+  revokedThisRound: boolean;
+  /// `token.hasParticipated`. Read it with `lockFree`: there it is set for good
+  /// at a wallet's first prediction or delegation and its balance counts as
+  /// power from the round after; before, it only marks a wallet while delegated.
+  hasParticipated: boolean;
   currentRound: number;
   hasPredictedToday: boolean;
   predictionPower: string;
@@ -119,7 +129,10 @@ export function useDashboard(streams: StreamBasic[]) {
       // transport failures and fails over. None of that applied while these read
       // through the wallet's provider.
       const r = contracts.reads;
-      const [bal, claimable, locked, round, power, predInfo] = await retryRead(() => Promise.all([
+      const [
+        bal, claimable, locked, round, power, predInfo,
+        controller, hub, lastDelegation, hasParticipated,
+      ] = await retryRead(() => Promise.all([
         r.satori.balanceOf(address),
         // getTotalClaimableRewards moved to the read-only lens (review #12) and now
         // returns (uint256 total, bool complete) — audit F28/F29 budgeted the
@@ -130,9 +143,15 @@ export function useDashboard(streams: StreamBasic[]) {
         getCurrentRound(),
         r.rewards.getPredictionPower(address),
         r.rewards.predictionDelegateInfo(address),
+        r.token.controller(),
+        r.hub.getAddress(),
+        r.hub.lastPredictionDelegation(address),
+        r.token.hasParticipated(address),
       ]));
 
       const currentRound = Number(round);
+      const lockFree = controller.toLowerCase() !== hub.toLowerCase();
+      setLockFree(lockFree);
       const predCount = await retryRead(() => r.satori.predictedStreamsCount(address, currentRound));
 
       // Streaks/predictions are now game-keyed. Stream<->game is 1:1, so resolve
@@ -262,6 +281,9 @@ export function useDashboard(streams: StreamBasic[]) {
         balance: ethers.formatEther(bal),
         claimable: ethers.formatEther(claimable),
         lockedUntil: Number(locked),
+        lockFree,
+        revokedThisRound: Number(lastDelegation.undelegatedRound) === currentRound,
+        hasParticipated,
         currentRound,
         hasPredictedToday: Number(predCount) > 0,
         predictionPower: ethers.formatEther(power),

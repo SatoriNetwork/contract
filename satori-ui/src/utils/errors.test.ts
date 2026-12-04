@@ -1,5 +1,5 @@
 import { Interface } from 'ethers';
-import { explainError, isNullGasEstimate, sendPreflighted, EMISSION_RATIO_COPY } from './errors';
+import { explainError, isNullGasEstimate, sendPreflighted, setLockFree, EMISSION_RATIO_COPY } from './errors';
 import NamedStreamAdapterAbi from '../contracts/NamedStreamAdapter.json';
 import RegistryAbi from '../contracts/SatoriRegistry.json';
 import BountiesAbi from '../contracts/SatoriBounties.json';
@@ -273,5 +273,28 @@ describe('explainError with per-setter copy', () => {
     const e = new Error('execution reverted: BadInput()');
     expect(explainError(e, EMISSION_RATIO_COPY)).toMatch(/multiplier must be between 0 and 18\.44/);
     expect(explainError(e)).toBe('Invalid input.');
+  });
+});
+
+describe('explainError on Locked, before and after the lock-free upgrade', () => {
+  afterEach(() => setLockFree(false));
+
+  it('speaks of locked tokens while the chain still locks them', () => {
+    expect(explainError({ revert: { name: 'Locked' } }))
+      .toBe('Your tokens are locked. Wait for the lock window to clear.');
+  });
+
+  it('says "not this round", and nothing of locking, once no wallet is ever locked', () => {
+    setLockFree(true);
+    for (const e of [{ revert: { name: 'Locked' } }, { message: 'execution reverted: Locked()' }]) {
+      const msg = explainError(e);
+      expect(msg).toBe('You predicted or revoked a delegation this round. Try again when the next round starts.');
+      expect(msg).not.toMatch(/lock/i);
+    }
+  });
+
+  it('leaves a caller\'s own copy in charge', () => {
+    setLockFree(true);
+    expect(explainError({ revert: { name: 'Locked' } }, { Locked: 'mine' })).toBe('mine');
   });
 });

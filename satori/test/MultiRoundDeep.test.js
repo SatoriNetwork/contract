@@ -552,13 +552,14 @@ describe("Multi-Round Deep Tests", function () {
       // `unclaimedRewards`; only `claim()` mints (SatoriRewards `_claimFor` →
       // `_rewardMint`). This scenario never claims, never initializes the
       // default stream and never calls `mintDevFee`, so `totalRewardsMinted`
-      // sits frozen at INITIAL_MINT (720) from deploy — 14% of the asserted
-      // 5040 bound, and already true immediately after `loadFixture`, before a
-      // single vote or prediction exists. No over-emission in the eager-credit
-      // lane could ever have failed it. The real liability is
-      // minted + Σ owed, and the law is A_invariants.md:31-33
-      // "totalRewardsMinted <= 720 × roundsElapsed" — measured on the ledger
-      // the credits actually land in.
+      // sits frozen at INITIAL_MINT from deploy, far under the asserted bound,
+      // and already true immediately after `loadFixture`, before a single vote
+      // or prediction exists. No over-emission in the eager-credit lane could
+      // ever have failed it. The real liability is minted + Σ owed, and the law
+      // is A_invariants.md "The emission cap": what is booked as earned,
+      // `generalAccrued + devFeeAccrued`, never passes ROUND_REWARD_BUDGET ×
+      // roundsElapsed (the token's `rewardCeiling()`), measured here on the
+      // ledger the credits actually land in.
       const holders = [owner.address, ...users.map((u) => u.address),
                        await token.PLATFORM_FEE_RECIPIENT(),
                        await rewards.marketingFeeRecipient()];
@@ -618,7 +619,7 @@ describe("Multi-Round Deep Tests", function () {
       expect(maxRoundDelta).to.be.gt(0n, "no rewards were credited at all — the bound is vacuous");
       expect(finalLiability).to.be.gt(await satori.INITIAL_MINT(), "scenario credited nothing beyond the bootstrap mint");
 
-      // The emission cap itself (A_invariants.md:31-33).
+      // The emission cap itself (A_invariants.md "The emission cap").
       expect(finalLiability).to.be.lte(await cap(), "minted + owed must stay within budget × roundsElapsed");
     });
   });

@@ -228,6 +228,51 @@ describe("SatoriHub — issuance-indexed emission schedule", function () {
       expect(await hub.emissionRateNow()).to.equal(0n);
       expect(await hub.emissionCeiling()).to.equal(c);
     });
+
+    // Owner ruling 2026-10-14: "we're never going to end emission and if we do have to end it we
+    // can just set it to dust": there is no one-way end. Dust steps can truncate the rate to 0
+    // wei, and that is not for good: the holder's later ratio above 1.0 arms a step again, which
+    // takes the rate up from 1 wei.
+    it("a rate wound down to 0 is not ended for good: the holder's ratio of 2 steps it up again from 1 wei", async function () {
+      const holder = await ethers.getSigner(await hub.emissionHolder());
+      await hub.connect(holder).setEmissionRatio(TINY);
+      const tiny = ladder(TINY, BASE, T0);
+      await issueTo(hub, token, rw, tiny[tiny.length - 2].next);
+      let e = await hub.emission();
+      expect(e.rate).to.equal(0n);
+      expect(e.nextStepAt).to.equal(NO_STEP);
+
+      // At 0 a ratio that does not raise leaves it as it is.
+      await hub.connect(holder).setEmissionRatio(ONE / 2n);
+      expect((await hub.emission()).nextStepAt).to.equal(NO_STEP);
+      await hub.connect(holder).setEmissionRatio(ONE);
+      expect((await hub.emission()).nextStepAt).to.equal(NO_STEP);
+
+      await hub.connect(holder).setEmissionRatio(2n * ONE);
+      e = await hub.emission();
+      const armed = e.nextStepAt;
+      expect(armed).to.equal(e.issued);   // the next touch steps
+      await expect(hub.syncEmission()).to.emit(hub, "EmissionStepped");
+      const after = await hub.emission();
+      expect(after.rate).to.equal(2n);    // 1 wei, doubled
+      expect(after.stepsTaken).to.equal(e.stepsTaken + 1n);
+      expect(after.nextStepAt).to.equal(armed + 2n * STEP_ROUNDS);
+      await advanceRound();
+      expect(await hub.emissionRateNow()).to.equal(2n);
+    });
+
+    it("armed at 0 and then turned down again, the step leaves the rate at 0 and no step waits", async function () {
+      const holder = await ethers.getSigner(await hub.emissionHolder());
+      await hub.connect(holder).setEmissionRatio(TINY);
+      const tiny = ladder(TINY, BASE, T0);
+      await issueTo(hub, token, rw, tiny[tiny.length - 2].next);
+      await hub.connect(holder).setEmissionRatio(2n * ONE);
+      await hub.connect(holder).setEmissionRatio(ONE / 2n);
+      await (await hub.syncEmission()).wait();
+      const e = await hub.emission();
+      expect(e.rate).to.equal(0n);
+      expect(e.nextStepAt).to.equal(NO_STEP);
+    });
   });
 
   describe("the ceiling", function () {

@@ -85,8 +85,9 @@ describe("MultiRound: Delegation Transitions", function () {
 
     // PROSPECTIVE: bob banks a delegator rate ONLY for round A and carol ONLY for
     // round B — the rounds during which alice pointed at each of them
-    // (A_prediction_delegation.md:30, :54 — the rates are immutable historical
-    // values the delegator pulls later on their own claim).
+    // (A_prediction_delegation.md "The idea" and "The delegation entry point":
+    // the rates are immutable historical values the delegator pulls later on
+    // their own claim).
     const rateBobA = await rewards.delegatorRewardRatePerRound(bob.address, roundA);
     const rateCarolB = await rewards.delegatorRewardRatePerRound(carol.address, roundB);
     expect(await rewards.delegatorRewardRatePerRound(bob.address, roundB)).to.equal(0n);
@@ -127,7 +128,8 @@ describe("MultiRound: Delegation Transitions", function () {
     expect(claimable).to.be.closeTo(grossExpected - (grossExpected * 500n) / 10000n, RAW_TOLERANCE);
 
     // And the claim pays exactly that, with the skim landing in the marketing
-    // bucket: net + cut reconstructs the rate-derived gross (A_rewards.md:139).
+    // bucket: net + cut reconstructs the rate-derived gross
+    // (A_rewards.md "The referral cut").
     const marketing = await rewards.marketingFeeRecipient();
     const mktBefore = await rewards.unclaimedRewards(marketing);
     const aliceBefore = await satori.balanceOf(alice.address);

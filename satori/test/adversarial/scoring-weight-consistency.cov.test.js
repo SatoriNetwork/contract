@@ -4,8 +4,8 @@
 //    while the predict-time denominator used the full untruncated weight
 //    (asymmetric drift)."
 //
-//   location: Satori.sol:_makePrediction (~1460) vs
-//             Satori.sol:_scorePreviousPrediction (~1732-1734)
+//   location: _makePrediction vs _scorePreviousPrediction
+//             (the pre-split Satori.sol's when found, SatoriEngine's now)
 //
 // CLAIMED INTENT (docs/narratives/A_scoring.md "Weight & reward math" +
 // the predict-path comment at Satori.sol (pre-split)):

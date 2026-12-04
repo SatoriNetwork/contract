@@ -400,7 +400,7 @@ describe("DataStream Registry", function () {
       // WHY THIS CHANGED: the old body only asserted
       // `history[1].length == history[0].length`, but getRecentHistory
       // allocates BOTH arrays from one local `viewCount`
-      // (SatoriRegistry.sol ~1313-1314), so the two lengths are equal on every
+      // (SatoriRegistry.sol), so the two lengths are equal on every
       // path — an x == x check that pinned no history behaviour at all and
       // never looked at the three writes above. Assert the actual
       // (value, hour) pairs, oldest → newest, per the NatSpec contract

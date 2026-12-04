@@ -812,10 +812,11 @@ describe("Prediction Delegation", function () {
       // silent no-op, `_checkClaimAuth` passes for the owner) — so the property
       // the comment named ("original delegation amounts, 1000 not 1100") was
       // never asserted, and the doc-mandated deferral could be deleted with the
-      // test still green. A_prediction_delegation.md:110/:176-178 — the frozen
-      // (ownPower, delegatedPower) snapshot plus "a new effective balance takes
-      // effect the round AFTER the change" (SatoriRewards `activation =
-      // today + 1`) — is what actually has to hold, so assert it directly.
+      // test still green. A_prediction_delegation.md "The delegate's prediction"
+      // and "Delegation periods": the frozen (ownPower, delegatedPower) snapshot
+      // plus "An increase takes effect the round AFTER the change"
+      // (SatoriRewards `activation = today + 1`) is what actually has to hold,
+      // so assert it directly.
       const r1Snapshot = await rewards.predictionDelegationInfo(bob.address, stream1, r1);
       expect(r1Snapshot.ownPower).to.equal(UNIT * 2n, "R1 own power is frozen at prediction time");
       expect(r1Snapshot.delegatedPower).to.equal(

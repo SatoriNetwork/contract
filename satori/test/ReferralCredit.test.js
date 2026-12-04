@@ -22,7 +22,7 @@ const { time } = require("@nomicfoundation/hardhat-network-helpers");
 const UP = 1;
 const SIMPLE3 = "createSimpleDataStream(string,address,uint24)";
 const E = (n) => ethers.parseEther(String(n));
-// The constructor-set immutable marketing fee recipient (from the shared fixture).
+// The marketing fee recipient the shared fixture initializes the rewards proxy with.
 const MARKETING = TEST_MARKETING_FEE_RECIPIENT;
 
 async function advanceRound() {

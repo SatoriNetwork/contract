@@ -3,9 +3,12 @@
 ## Intent
 
 Satori launches **minimal**: at genesis the only things a member of the public can
-do are **predict** and **claim** their own rewards (plus the always-open
-plumbing: settle, dev-fee mint, keeper value-updates, and referrals). Every other
-user-facing capability is gated behind an admin toggle and ships **OFF**. Features
+do are **predict**, **claim** their own rewards and **delegate prediction power**
+(plus the always-open plumbing: settle, dev-fee mint, keeper value-updates, and
+referrals). Every other user-facing capability is gated behind an admin toggle and
+ships **OFF**. Delegation ships on because it is how a wallet hands its power to
+its own device key, the dapp's Game Wallet, which the dapp's onboarding uses from
+the first block (`scripts/deploy.js`, step 7.5). Features
 are then opened **one at a time** on a public roadmap, so the community learns each
 new capability as it arrives and the protocol limits its live attack surface during
 the riskiest early period.
@@ -21,7 +24,7 @@ in `SatoriHub` (`CAP_*`) and read at the matching bit by
 
 | Bit | Capability | Gated entry point(s) |
 |-----|-----------|----------------------|
-| 0 | Create streams | `createSimpleDataStream` (+ derived / adapter variants) via `_chargeStream` |
+| 0 | Create streams | `createSimpleDataStream`, `createAdapterDataStream` and their permit forms (`_chargeStream`; a stream on the named adapter burns nothing and passes the same gate) |
 | 1 | **Author** a game (custom type/config on an existing stream) | `createGame` |
 | 2 | Community stream adapters | `registerCommunityAdapter` |
 | 3 | Community game adapters | `registerCommunityGameAdapter` |
@@ -33,8 +36,9 @@ in `SatoriHub` (`CAP_*`) and read at the matching bit by
 
 A flag gates joining a feature, never leaving it. Switching bit 5 or 6 off
 stops new delegations, but undelegating and revoking a claim delegate always
-work: delegation locks the delegator's balance, and a claim delegate blocks the
-owner's own claim, so a gate on leaving would strand them behind a toggle.
+work: a delegated wallet cannot predict for itself (`Delegated`) while its balance
+counts for its delegate, and a claim delegate blocks the owner's own claim, so a
+gate on leaving would strand them behind a toggle.
 
 Vote bounties and vote delegation used to hold ids here. Both features were
 removed with burn voting and their ids were **reclaimed**, not retired — see
@@ -49,34 +53,36 @@ stream and is covered by bit 0.
 
 So turning bit 1 off stops custom and community game types appearing. It does
 not stop new games appearing altogether: each new stream still brings its own
-default game (and, on the with-derived path, one per derived child). Worth
+default game. Worth
 knowing before reaching for this switch during an incident — it blocks the
 dangerous class, not every game.
 
 ## Launch note: voting must be switched on
 
-Voting is bit 7 and, like every other capability, ships **OFF**. Until the admin
-enables it, only the admin can vote — so no game but the protocol's own accrues
-any weight, and the whole emission split degenerates.
+Voting is bit 7 and ships **OFF**, like every capability but prediction delegation.
+Until the admin enables it, only the admin can vote, so no game but the protocol's
+own accrues any weight, and the whole emission split degenerates.
 
-That is a real launch-ordering dependency, not a nicety: `scripts/deploy.js` does
-not call `setCapabilities` at all, so a fresh deployment starts with the entire
-bitmap at zero. Enabling voting is a deliberate post-deploy step.
+That is a real launch-ordering dependency, not a nicety: `scripts/deploy.js` sets
+bit 5 alone (its step 7.5, checked in its post-conditions), so a fresh deployment
+starts with voting off. Enabling it is a deliberate post-deploy step
+(`scripts/set-capabilities.js`).
 
-## Ids are dense, and renumbering is fine pre-launch
+## Ids are dense, and frozen now that Base is live
 
-The ids run 0..7 with no gaps. When a capability is removed, everything above it
-renumbers down.
+The ids run 0..7 with no gaps. Before launch, when a capability was removed,
+everything above it renumbered down.
 
-That is safe *here* for one specific reason: the policy is a single stored word,
-`setCapabilities` overwrites it wholesale, and every deployment starts it at
-zero. There is no surviving bitmap for a renumber to silently re-map.
+That was safe for one specific reason: the policy is a single stored word,
+`setCapabilities` overwrites it wholesale, and no deployment had a bitmap that had
+to outlast a code change. There was no surviving bitmap for a renumber to silently
+re-map.
 
-It stops being safe the moment a live deployment's bitmap has to outlast a code
-change. At that point the ids have to freeze, and a removed capability's bit has
-to be abandoned rather than reclaimed — because a stored word written under the
-old numbering would quietly grant the wrong capability. Until then, holes in the
-numbering buy nothing and cost readability.
+Base has one now (`satori/deployments/base.json`; `capabilityBitmap()` on its
+rewards contract), written under this numbering, and it outlasts every upgrade. So
+the ids are frozen: a removed capability's bit is abandoned rather than reclaimed,
+because a stored word written under the old numbering would quietly grant the
+wrong capability.
 
 ## How it works
 
@@ -87,7 +93,7 @@ numbering buy nothing and cost readability.
 - **`setCapabilities(uint256 bitmap)` — admin only.** The admin sets the whole policy
   atomically: bit `i` enables capability `i`. To open one more feature, read the
   current mask (off-chain, or from the `CapabilitiesSet` event) and OR in the next
-  bit — e.g. `0x000` → `0x001` (streams) → `0x005` (streams + games) → … The setter
+  bit — e.g. the deploy's `0x020` → `0x021` (streams) → `0x023` (streams + authored games) → … The setter
   is an **operational admin** power (`rewards.admin()`), not a governance
   authority; see [authority-map.md](./authority-map.md).
 - **The admin always bypasses every flag.** `capabilityAllowed(cap, caller)` is
@@ -99,8 +105,9 @@ numbering buy nothing and cost readability.
   `keccak256("satori.hub.capabilities") - 1`, *outside* the sequential storage layout
   (the same pattern `SatoriUUPS` uses), so introducing it required no storage-layout
   re-baseline on any upgradeable contract.
-- **Deploy default is 0** (all OFF). `scripts/deploy.js` does not enable anything; the
-  admin opens features post-launch per the roadmap.
+- **The deploy sets bit 5 alone** (`1 << 5`: prediction delegation on, the rest OFF).
+  `scripts/deploy.js` does it in its step 7.5 and checks it in its post-conditions; the
+  admin opens the rest after launch per the roadmap (`scripts/set-capabilities.js`).
 
 ### Why the flags moved off the hub
 
@@ -116,9 +123,9 @@ the entire rollout policy atomically is the safer operation.
 ## What adapter games can and cannot earn (bit 3)
 
 No adapter game of any kind earns from the mint, and that is **permanent and
-intended**. `SatoriVoting.vote` reverts `GameNotMintEligible` for any game with
-`gameTypeId != 0`, and `gameWeight` is written in exactly one place: inside that
-function, after that check. With no weight, `_gameRoundAllocation` yields zero.
+intended**. A game gains weight in two places, `SatoriVoting.vote` and `moveVotes`,
+and both first pass `_requireVotableTarget`, which reverts `GameNotMintEligible` for
+any game with `gameTypeId != 0`. With no weight, `_gameRoundAllocation` yields zero.
 
 Bit 3 still gates **real money**, though. An on-chain adapter game earns no
 emission but does pay **bounties** — `scoreAdapterPrediction` calls
@@ -146,8 +153,8 @@ disabled (default OFF) while the admin is always allowed; every one of the eight
 gated entry points reverts `CapabilityDisabled` for a non-admin when its flag is off;
 the admin bypasses an off flag; and enabling exactly one bit opens exactly that
 feature. A second block checks that clearing bits 5 and 6 never blocks leaving:
-delegators undelegate (directly, to themselves, by relay) and can move their
-tokens again, a delegator still votes and keeps its delegate, and an owner
+delegators undelegate (directly, to themselves, by relay) and their tokens
+move, a delegator still votes and keeps its delegate, and an owner
 revokes its claim delegate and claims for itself. Joining, switching and the
 same-round return stay refused. The shared fixture (`deploySplitFixture`) sets `0xff` after wiring — bits
 0..7, every one of which gates something, which is harmless to

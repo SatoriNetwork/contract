@@ -28,6 +28,16 @@
 // checklist, the dapp, the deploy scripts and the tests — and **46 of them cited
 // `Satori.sol`, a file that has not existed since the token/engine/hub split**.
 // Source comments decay exactly like prose does, so they are guarded the same way.
+//
+// EXTENDED 2026-12-01. A doc's lines move as code's do: 30 test comments cited a
+// narrative as `A_x.md:NNN`, numbers that every docs pass had shifted. A doc is
+// cited like code: its file and a section heading in quotes, never a line.
+//
+// The same day, the forms the pattern did not read. Cites stood as `File.sol, 123`,
+// `File.sol ~123`, `L123`, "line 123" and a bare `:123`, in the tests' comments, two
+// narratives and the address roster, some again of `Satori.sol`. CITATION reads
+// each form a pattern can tell from code. One it cannot, a bare number in brackets
+// after a symbol, is a cite all the same.
 const { expect } = require("chai");
 const fs = require("fs");
 const path = require("path");
@@ -36,11 +46,28 @@ const ROOT = path.join(__dirname, "..", "..");
 // Doc dirs (markdown) + source trees (comments). Single files allowed too.
 const CANONICAL = ["docs/questions", "docs/narratives", "docs/design",
                    "docs/LAUNCH_CHECKLIST.md", "docs/PATH_TO_LIVE.md",
+                   "docs/ADDRESS_ROSTER.md",
                    "satori/contracts", "satori/scripts", "satori/test",
                    "satori-ui/src"];
-const CITATION = /\b[A-Za-z][A-Za-z0-9_]*\.sol:\d+/g;
+// The comma form wants a capital first: `streamIds.sol, 100` is a call's arguments.
+// The bare form follows no name, digit, bracket or quote and no slash follows it,
+// so a time, a ratio, a slice and a port are not one.
+const CITATION = new RegExp([
+  String.raw`\b[A-Za-z][A-Za-z0-9_]*\.(?:sol|md):\d+`,           // File.sol:123
+  String.raw`\b[A-Z][A-Za-z0-9_]*\.(?:sol|md)(?:, ?| ~)\d{2,}`,  // File.sol, 123 and File.sol ~123
+  String.raw`\bL\d{2,}\b`,                                       // L123
+  String.raw`\blines? ~?\d{2,}`,                                 // line 123
+  String.raw`(?<![\w\])}"']):\d{2,}\b(?!\/)`,                    // (:123)
+].join("|"), "g");
 const EXTS = [".md", ".sol", ".js", ".ts", ".tsx"];
-const SKIP = new Set(["node_modules", "artifacts", "cache", "build", "out", "typechain-types"]);
+// `satori/scripts/sim` holds notes kept as a record of their day (its README), exempt
+// as docs/issues is.
+const SKIP = new Set(["node_modules", "artifacts", "cache", "build", "out", "typechain-types", "sim"]);
+// Solidity changes only in a session of the owner's, so these files' cites wait on
+// docs/issues/comments-drift-behind-the-code.md ("Line cites"). A file leaves this
+// list with its cite: the test fails while a listed file holds none.
+const PENDING = ["satori/contracts/mocks/UnderReportTotalGame.sol",
+                 "satori/test/foundry/ConservationArithmetic.halmos.t.sol"];
 
 function mdFiles(dir) {
   const abs = path.join(ROOT, dir);
@@ -62,14 +89,15 @@ describe("Docs and source: no code line-number citations", function () {
   it("cites files and symbols, never line numbers", function () {
     // This test file necessarily contains the pattern in its own prose.
     const SELF = "test/DocCitations.test.js";
-    const offenders = [];
+    const offenders = [], pending = new Set();
     for (const dir of CANONICAL) {
       for (const { rel, abs } of mdFiles(dir)) {
         if (rel.endsWith(SELF)) continue;
         const text = fs.readFileSync(abs, "utf8");
         text.split("\n").forEach((line, i) => {
           const hits = line.match(CITATION);
-          if (hits) offenders.push(`${rel}:${i + 1}  ${hits.join(", ")}`);
+          if (hits && PENDING.includes(rel)) pending.add(rel);
+          else if (hits) offenders.push(`${rel}:${i + 1}  ${hits.join(", ")}`);
         });
       }
     }
@@ -78,6 +106,7 @@ describe("Docs and source: no code line-number citations", function () {
       `every contract edit — 50 of 51 checked were wrong on 2026-08-19. Cite the ` +
       `file and the symbol instead:\n  ` + offenders.join("\n  ") + "\n"
     ).to.deep.equal([]);
+    expect([...pending].sort(), "PENDING lists a file that holds no cite").to.deep.equal(PENDING);
   });
 
   it("actually scans a non-trivial number of files (guards against a silent no-op)", function () {

@@ -1,7 +1,7 @@
 // COVERAGE — GAP D4: a DELEGATE predicts with COMBINED own+delegated power,
 // SLICED per stream count. In predictMultipleWithPayloads the protocol commits
-// `perStreamPower = getPredictionPower(user) / streamCount` to EACH game in the
-// batch (Satori.sol L1457-1458), where getPredictionPower = own + delegated.
+// `perStreamPower = predictionPower / eligibleCount` to EACH eligible game in the
+// batch (SatoriEngine; both games here are eligible), where the power is own + delegated.
 //
 // This proves the divide-by-streamCount slice is real and applied to the
 // combined (own + delegated) power:
@@ -9,7 +9,7 @@
 //   - a single-game predict by an equivalent delegate records the FULL
 //     (Po + Pd) (no halving) — the contrast makes the slice visible.
 //
-// Mutant this KILLS: removing the `/ streamCount` slice in Satori.sol would
+// Mutant this KILLS: removing the `/ eligibleCount` slice in SatoriEngine would
 // record the FULL combined power on the two-game batch, failing the
 // `== (Po + Pd) / 2` assertion (it would equal the single-game full-power case).
 

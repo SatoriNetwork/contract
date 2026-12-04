@@ -27,22 +27,27 @@ later point at a contract instead of a Safe, and that contract can subdivide
 however it likes.
 
 **Who holds them.** The constructor takes one `root_` and seeds all five slots with
-it. On Base that is the association's Safe; the deploy script refuses anything
-else there. `root_` is a constructor argument, so it is part of the token's
-CREATE2 address, and the same Safe is root of every copy of the token anyone
-deploys on any chain. The Safe can be created at the same address on each chain,
-and nobody can create one there with other owners (its owners and threshold are
-in its own CREATE2 salt). During the deploy the Safe lends the deploy key
+it. `root_` is a constructor argument, so it is part of the token's CREATE2
+address, and the same Safe is root of every copy of the token anyone deploys on
+any chain. For Base's token that is Safe #2, a Safe `deploy-safe.js` made for the
+deploy (`ADDRESS_ROSTER.md` §8); the deploy script refuses any other `GOVERNOR`
+on Base. The Safe can be created at the same address on each chain, and nobody
+can create one there with other owners (its owners and threshold are in its own
+CREATE2 salt). During the deploy the root Safe lends the deploy key
 `wiringAuthority` and `appointAuthority`, plus the SATORI for the one adapter
-registration fee; root, upgrade, freeze and the genesis SATORI never leave
-it. After the deploy, one Safe transaction moves each slot to its holder.
+registration fee; root, upgrade, freeze and the genesis SATORI stay with it
+until the handoff. Then one transaction of the root Safe moves each slot to its
+holder. On Base that holder is the association's Safe (Safe #1) for all four,
+and the same transaction nominated it as root, which it accepted, and sent the
+genesis SATORI on (`ROOT_BALANCE_TO`): all five slots on Base are Safe #1's now,
+and Safe #2 stays the constructor root of any copy on another chain.
 
 | Slot | Holds |
 |---|---|
 | `rootAuthority` | assigns all four below; `setRootAuthority` (two-step) / `renounceRootAuthority` |
 | `upgradeAuthority` | `upgradeTo`, `renounceUpgrade` on all eight proxies |
 | `wiringAuthority` | `setController`, `setHook`, `setBridgeAuthority` (all **freezable**), `setAirdrop` (not freezable), `hub.setSatoriMerkle` |
-| `appointAuthority` | `rewards.setAdmin`, `airdrop.setAirdropAuthority` (recall), `engine.setCurveOperator`, `setDustFloor`, `setDustTarget` |
+| `appointAuthority` | `rewards.setAdmin`, `airdrop.setAirdropAuthority` (recall), `engine.setCurveOperator`, the engine's five curve dials (§4) |
 | `freezeAuthority` | `freezeController` / `freezeHook` / `freezeBridgeAuthority` — one-way |
 
 Every upgrade in the system resolves to `upgradeAuthority` —
@@ -62,7 +67,7 @@ is no longer one call.
 
 `acceptRootAuthority`, and nothing else. Nobody else can call it. Root is the
 only two-step slot, because nothing can recall it — a mistyped address would take
-the role and brick it. The other five are one-step and immediate, because they
+the role and brick it. The other four are one-step and immediate, because they
 are RECALL paths and in a compromise the priority is severing the bad holder now.
 
 ## 3. The rewards-level slots
@@ -71,7 +76,7 @@ are RECALL paths and in a compromise the priority is severing the bad holder now
 split and for the same reason. The job with real blast radius was carved out and
 the rest stayed.
 
-**`emissionSplitAuthority`** — `setOffchainBudget`, the on-chain / off-chain
+**`emissionSplitAuthority`** — `setOffchainShareBps`, the on-chain / off-chain
 dial. The largest economic lever in the protocol, and it also **bounds the Merkle
 root publisher**, since a published root can only ever pay out of the reserve the
 dial accrued.
@@ -79,7 +84,8 @@ dial accrued.
 **`airdropAuthority`** — `loadAirdropBatch` and `finalizeAirdropLoading` — was the
 second carve-out until 2026-10-07, when the airdrop moved into its own contract
 (`docs/issues/airdrop-own-contract.md`). It is now a role on `SatoriAirdrop`,
-seeded at construction with the deploy key and moved at handoff, rotated by its
+seeded at construction with the deploy key and moved at handoff to `NEW_ADMIN`
+(on Base the deploy key itself, so there it stayed), rotated by its
 holder, recalled by `appointAuthority`, with no admin fallback. Still the only
 operational power that can put tokens somewhere: until `finalizeAirdropLoading`
 closes loading, it can allocate whatever remains under `AIRDROP_TOTAL_SUPPLY`
@@ -96,7 +102,9 @@ loads. Finalize opens nothing (claims are live on load); it ends the role's powe
 | rewards | `setAdmin` — rotate itself (`token.appointAuthority` can also seize it) |
 | voting | `setGameApproved` — switch a game's earning on or off |
 | hub | `registerAdapter`, `registerGameAdapter` — official registration, free (community registration pays a burn) |
-| engine | `setOffchainReporter` |
+| rewards | `setRegistrationFee`: what a community adapter's registration burns, never 0, no ceiling |
+| rewards | `setOfficialRelayer`: the one relayer that may be paid a fee out of a wallet's unclaimed rewards after it predicted this round |
+| engine | `setOffchainReporter`: names the key of §6 |
 
 Those are denial or noise, not theft; splitting them further would be ceremony.
 
@@ -114,9 +122,10 @@ reaches every office.
 Added 2026-10-12 with the issuance-indexed emission schedule
 (`docs/narratives/A_emission.md`). One lever: `setEmissionRatio(ratioWad)`, the
 multiplier applied each time the hub's issuance counter crosses a threshold.
-0.618 is the default; 1.0 freezes the rate; above 1 grows it, clamped at 1,440 per
-round; 0 reverts (owner ruling 2026-10-14), so a dust multiplier is how emission
-winds down and there is no one-way stop. A change never touches the current or next round's rate.
+0.999708061412966511 is the default (`DEFAULT_EMISSION_RATIO`); 1.0 stops the
+steps; above 1 grows the rate, clamped at 1,440 per round; under 0.001
+(`MIN_EMISSION_RATIO`) reverts. A small multiplier winds emission down, and a
+rate that has shrunk to 0 stays 0 until its holder sets a ratio above 1, which steps it up again from 1 wei. A change never touches the current or next round's rate.
 
 Same shape as the rewards slots: `emissionHolder()` is the slot, or
 `rewards.admin()` while it is zero; `setEmissionAuthority` is callable by the
@@ -124,7 +133,8 @@ holder or `token.appointAuthority`; one-step, no freeze.
 
 ## 4. `engine.curveOperator`
 
-`setDustFloor`, `setDustTarget`. Optional — `address(0)` means only
+The five curve dials: `setDustFloor`, `setTopGradient`, `setBottomGradient`,
+`setTopShift` and `setDustTarget`. Optional — `address(0)` means only
 `appointAuthority` may tune. Appointed by `appointAuthority`, and has no other power.
 
 ## 5. `merkle.rootPublisher`
@@ -134,14 +144,14 @@ holder or `token.appointAuthority`; one-step, no freeze.
 **The quietest large power in the protocol.** Publishing a root decides who is
 paid off-chain, up to the accrued Merkle reserve — so it is a payout key wearing
 a publishing key's name. Its blast radius is bounded by the reserve, and the
-reserve is bounded by `setOffchainBudget`, so whoever holds the dial bounds
+reserve is bounded by `setOffchainShareBps`, so whoever holds the dial bounds
 whoever holds the root.
 
 ## 6. `engine.offchainReporter`
 
-Adds off-chain prediction counts to the current round's running total, which is
-what `flushDefaultStream` publishes as the default stream's value. `address(0)`
-disables the feature.
+Its `reportOffchainPredictions` adds to the current round's prediction count,
+which backs the `roundPredictionCount` view and no contract reads. Named by the
+admin (`setOffchainReporter`, §3); `address(0)` disables the feature.
 
 ## 7. `marketingFeeRecipient`
 
@@ -170,32 +180,35 @@ another chain has no such bound: a tier-2 bridge approved there can mint without
 limit on that chain, though none of it can return to Base beyond what left. Each
 copy's slots start with the same root as Base's (§1).
 
-## 10b. Holder voting (both instruments hold authority over NOTHING)
+## 10b. Holder voting (holds authority over NOTHING)
 
-- **`hub.voteLockGovernor`** — the one contract allowed to write lane-B vote
-  locks through `hub.voteLock` (lane B only, never shortens, capped at now +
-  90 rounds). Appointed and severed by the WIRING authority
-  (`setVoteLockGovernor`); severing stops new locks and existing ones expire
-  on their own. Worst case while appointed and hostile: wallets that vote
-  stay locked up to a quarter.
-- **`LockVoteGovernor.proposer`** — the association; the only address that
-  can open a lock-vote proposal (a voter's lock is voluntary, but only for
-  proposals worth locking on). Hands itself over with `transferProposer`; a
-  mistake is repaired by redeploying and re-pointing the hub.
+- Lock voting went with the locks: `LockVoteGovernor` and its `proposer`, the
+  hub's `voteLock` and `setVoteLockGovernor` are gone, so no role here can
+  lock a voter's wallet. `hub.voteLockGovernor` is a retired storage slot:
+  the getter stays, nothing sets it and no contract reads it.
 - The proof governor (`HistoricalBalanceGovernor`) adds NO authority
   anywhere: propose and activate are permissionless, and finalize publishes
   an event. It appears here only to record that on purpose it does not.
 
-## 11. `controller` — a contract, not a person
+## 11. `controller` and `hook`: a contract, not a person
 
-The hub. `rewardMint`, `setLock`, `markParticipated`. Listed because freezing
-this pointer is the point of `humble.md` §4a. Not `airdropMint`: neither the hub
-nor any hub upgrade can mint airdrop.
+`SatoriController`, in both slots, where the hub was: no upgrade path, no owner,
+no setter, its `hub` fixed at construction. It forwards `accrueRewards`,
+`rewardMint`, `markParticipated` and `unmarkParticipated` for the hub alone, so
+minting is still the hub's, and a hub upgrade's, inside the token's cap. Its one
+`setLock` call writes 0 (`unlock`, anyone's call), and as the hook it lets a
+transfer sent with `HOOK_GAS` to spare through whatever the hub does: no hub
+upgrade can lock a wallet. Listed because freezing these two pointers is the
+point of `humble.md` §4a: until `freezeController` and `freezeHook`,
+`wiringAuthority` can put another contract in either slot, and one in the
+controller's can mint inside the cap and lock any wallet (`setLock`). Not
+`airdropMint`: neither the controller, the hub nor any hub upgrade can mint
+airdrop.
 
 ## 11b. `airdrop` — a contract with no upgrade path
 
-`SatoriAirdrop`, the one caller of `token.airdropMint`. Deliberately not the
-controller: the hub is upgradeable, the airdrop contract is not. There is no
+`SatoriAirdrop`, the one caller of `token.airdropMint`. Deliberately not behind
+the controller: the hub it mints for is upgradeable, the airdrop contract is not. There is no
 airdrop freeze (removed 2026-10-23): `wiringAuthority` can re-point the door at a
 successor contract while it holds the slot, which is how new airdrop behaviour
 ships. A successor cannot pay anyone twice — every claim pays the allocation
@@ -212,9 +225,11 @@ call, so the role expires at the end of the deploy script.
 Until the handoff it also holds what it borrows or starts with: `wiringAuthority`
 and `appointAuthority`, lent by the root Safe; `rewards.admin` and the airdrop
 loader (it registers the adapters as the admin); and `merkle.rootPublisher` unless
-another publisher was given. The handoff moves them all: one Safe transaction for
-the slots, the deploy key itself for its own roles (the publisher by nomination,
-which its successor accepts) and any SATORI left. Until the slots move, the
+another publisher was given. The handoff moves them: one transaction of the root
+Safe for the slots, the deploy key itself for its own roles (the publisher by
+nomination, which its successor accepts) and any SATORI left. The admin and the
+loader go to `NEW_ADMIN`, which may be the deploy key: on Base it is, so there
+the deploy key is still `rewards.admin` and the airdrop loader. Until the slots move, the
 borrowed `wiringAuthority` can still re-point the controller.
 
 ---
@@ -238,11 +253,11 @@ annoy?"
 | `wiringAuthority` | re-point the controller and drain banked mint headroom; re-point the airdrop door at a contract it controls, which can mint what is left under the 1,100,000 airdrop cap; on a copy off Base, approve a tier-2 bridge that mints there without limit | **yes** |
 | `upgradeAuthority` | upgrade any contract to anything | **yes** |
 | `rootPublisher` | direct the whole accrued Merkle reserve to itself | **yes, within its lane** |
-| `airdropAuthority` (on `SatoriAirdrop`) | allocate to itself before the freeze, which the pre-freeze check has to catch (a row added after the check makes the freeze revert, and a total over the cap cannot freeze at all); or never finalize, so nobody can claim | **yes** |
-| `emissionAuthority` (hub; falls back to `admin`) | raise emission to the 1,440/round ceiling (dilution), or wind it down to dust (ratio 0 reverts) | no — it cannot mint or redirect; its reach is the size of future emission |
+| `airdropAuthority` (on `SatoriAirdrop`) | until it finalizes loading, allocate whatever remains under the 1,100,000 cap to itself, claimable from that block (§3) | **yes** |
+| `emissionAuthority` (hub; falls back to `admin`) | raise emission to the 1,440/round ceiling (dilution), or wind it down until the rate is 0, where it stays (a ratio under 0.001 reverts) | no — it cannot mint or redirect; its reach is the size of future emission |
 | `emissionSplitAuthority` | starve either scoring lane; set the ceiling the root publisher pays out of | no — denial, but it sizes someone else's theft |
 | `admin` | switch every game off; toggle capabilities | no — denial |
-| `offchainReporter` | inflate the default stream's count, distorting its scoring | no |
+| `offchainReporter` | inflate a round's prediction count, which only a view reads | no |
 | `curveOperator` | move the streak curve within bounded dials | no |
 | `marketingFeeRecipient` | redirect its own future skim | only its own |
 | stream provider | publish bad values on their own streams | no |
@@ -272,7 +287,7 @@ is nothing to point a recall at.
   loading for good; claims are live on load (2026-10-23). It is the natural end of the loader's own one-time job
   rather than the destruction of a standing office, and it cannot steal. See
   `dao-governance.md` §2.
-- **`setOffchainBudget` has its own slot**, `emissionSplitAuthority` (§3), which
+- **`setOffchainShareBps` has its own slot**, `emissionSplitAuthority` (§3), which
   `appointAuthority` can reassign, so a DAO that wants the dial directly appoints
   that slot and takes nothing else. Already matches the model.
 - **`admin` is already recallable by `appointAuthority`** (`setAdmin` accepts

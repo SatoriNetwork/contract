@@ -3,8 +3,8 @@
  *
  * Target: SatoriRewards.sol `_creditReward` chokepoint. REFERRAL_BPS=500 (5%)
  * is skimmed from EVERY reward credit at credit time and routed to
- * `referral[who]` — or to `MARKETING_FEE_RECIPIENT` (the constructor-set
- * immutable recipient) when the earner
+ * `referral[who]`, or to `marketingFeeRecipient` (proxy storage, set at
+ * initialize, which only the recipient itself can hand on) when the earner
  * has no referral. The skim applies to predictor wins and delegator shares. It
  * does NOT apply to the platform fee or to bounties (those never route through
  * `_creditReward`).
@@ -62,7 +62,7 @@ const SIMPLE3 = "createSimpleDataStream(string,address,uint24)";
 // schedule now and the fee a flat 15% of it; the old 1440 − 288 literal is
 // exactly the kind of value that goes quietly wrong when the rate moves.
 let ROUND_BUDGET;
-// The constructor-set immutable MARKETING_FEE_RECIPIENT the fixture wires in.
+// The marketing recipient the fixture initializes the rewards proxy with.
 const MARKETING = TEST_MARKETING_FEE_RECIPIENT;
 const REFERRAL_BPS = 500n; // 5%
 
@@ -197,7 +197,7 @@ describe("Referral credit-time skim — adversarial break-test", function () {
       // the whole round budget and the skim is an exact 5% of it.
       expect(mktCut).to.be.gt(0n);
       expect(aliceNet + mktCut).to.equal(ROUND_BUDGET);
-      // The cut went to marketing (the constructor-set immutable recipient),
+      // The cut went to marketing (the rewards proxy's `marketingFeeRecipient`),
       // not to alice. Alice cannot recover
       // it by "self-referring" — that path is closed.
       expect(mktCut).to.equal(cutOf(ROUND_BUDGET));
@@ -481,7 +481,7 @@ describe("Referral credit-time skim — adversarial break-test", function () {
 
     it("exactly 20 wei credit → cut==1, net==19 (boundary consistency)", async function () {
       // WHY THIS CHANGED: the body used to be six `expect`s on the file-local
-      // `cutOf`/`netOf` arrow functions (lines 44-48) applied to the literals
+      // `cutOf`/`netOf` arrow functions applied to the literals
       // 19/20/39 — no await, no contract call, no fixture. True by
       // construction and unable to fail no matter what SatoriRewards does:
       // REFERRAL_BPS is `internal constant` with no getter, so nothing tied the
@@ -731,10 +731,10 @@ describe("Referral credit-time skim — adversarial break-test", function () {
       // algebraic identities (`N*(v-c) + N*c == N*v` and `(N*v-a) + a == N*v`),
       // true for EVERY c and a: substituting a 200%-over-crediting cut function
       // leaves both green (P1). So the documented "never mints on top or
-      // over-credits" property (A_rewards.md:139) was never exercised. Run the
-      // asymmetry on-chain instead: eve's delegator share is a few wei per
-      // round, and claiming EACH round produces one separate `_creditReward`
-      // below the 20-wei skim boundary.
+      // over-credits" property (A_rewards.md "The referral cut") was never
+      // exercised. Run the asymmetry on-chain instead: eve's delegator share is
+      // a few wei per round, and claiming EACH round produces one separate
+      // `_creditReward` below the 20-wei skim boundary.
       const gid = await makeEligibleStream("DustAccum", carol);
       await satori.transfer(dave.address, ethers.parseEther("100"));
       await satori.transfer(bob.address, ethers.parseEther("300"));

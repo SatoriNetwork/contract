@@ -254,8 +254,9 @@ export function useVoting(active: boolean = true) {
   // stays stream-primary (1:1 stream<->game), so callers pass a `streamId` and we
   // resolve it to its binary gameId via the useGames bridge first.
   //
-  // `amount` is SATORI to BURN. It is destroyed — no escrow, no refund, and no
-  // way to move or revoke the weight afterwards — which is why the UI asks for it
+  // `amount` is SATORI to BURN. It is destroyed: no escrow, no refund, and no
+  // way to revoke the weight afterwards (moveVotes below moves it, and only off
+  // an unapproved game), which is why the UI asks for it
   // explicitly rather than spending a default. The hub takes it with
   // `token.burnFrom`, so the allowance above must already cover it.
   const vote = useCallback(async (streamId: number, amount: string): Promise<boolean> => {
@@ -285,9 +286,10 @@ export function useVoting(active: boolean = true) {
     }
   }, [contracts, resolveGameId, load, address, sendOrRelay]);
 
-  // clearVote is GONE. A vote BURNS SATORI — the tokens are destroyed and the
-  // weight is permanent — so there is nothing to return and no entrypoint to
-  // return it with. SatoriVoting's entire vote surface is one function: vote().
+  // clearVote is GONE. A vote BURNS SATORI: the tokens are destroyed and the
+  // weight is permanent, so there is nothing to return and no entrypoint to
+  // return it with. Beside vote(), a voter's only call on SatoriVoting is
+  // moveVotes (below), which re-points weight off an unapproved game.
 
   // Game-direct sibling of `vote(streamId, amount)`: the caller already holds the
   // gameId (e.g. a games-per-stream list), so we skip the streamId->gameId

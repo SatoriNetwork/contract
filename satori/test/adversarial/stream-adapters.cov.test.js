@@ -105,8 +105,8 @@ describe("[adversarial-cov] stream-adapters", function () {
     });
 
     it("accepts age exactly == maxFeedAge (boundary: > not >=)", async function () {
-      // Narrative bounds freshness by `block.timestamp - updatedAt <= maxFeedAge`
-      // (docstring line 13). Exactly maxFeedAge old must succeed.
+      // The adapter bounds freshness by `block.timestamp - updatedAt <= maxFeedAge`
+      // (ChainlinkV3Adapter.readValue reverts `Stale` only past it). Exactly maxFeedAge old must succeed.
       const next = (await time.latest()) + 100;
       await mockChainlink.setRoundData(5, 1234n, next, next - MAX_AGE, 5);
       await time.setNextBlockTimestamp(next);

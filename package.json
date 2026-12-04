@@ -1,7 +1,7 @@
 {
   "name": "app",
   "version": "1.0.0",
-  "description": "Satori Protocol: an immutable SATORI token plus a UUPS-upgradeable prediction engine, hub and children, with a dapp, indexer and Nostr bridge. See docs/CODE_INDEX.md for the canonical file list.",
+  "description": "Satori Protocol: an immutable SATORI token plus a UUPS-upgradeable prediction engine, hub and children, with a dapp, indexer and Nostr bridge.",
   "main": "index.js",
   "directories": {
     "doc": "docs"

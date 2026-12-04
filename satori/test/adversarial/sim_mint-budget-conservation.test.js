@@ -140,7 +140,7 @@ describe("SIM: mint-budget-conservation", function () {
 
     // ---- referrals: set a few referral pointers (set-once, immutable) -------
     // route user[0] -> user[1], user[2] -> user[3]. user[4] stays UNREFERRED, so
-    // its 1% routes to the marketing wallet (there is no self-referral opt-out).
+    // its 5% routes to the marketing wallet (there is no self-referral opt-out).
     await rewards.connect(users[0]).setReferral(users[1].address);
     await rewards.connect(users[2]).setReferral(users[3].address);
 
@@ -495,8 +495,9 @@ describe("SIM: mint-budget-conservation", function () {
     // — the exact "a signature change made every predict/settle revert silently"
     // scenario — leaves the whole file green with maxPerRoundDistributed = 0.
     // (It has already happened once undetected: `rewards.accrueProtocolFee()`
-    // was REMOVED from the contracts, cf. A_rewards.md:174, and the bare catch
-    // swallowed it for a long time; that dead call is now gone from this file.)
+    // was REMOVED from the contracts, cf. A_rewards.md "Platform fee", and the
+    // bare catch swallowed it for a long time; that dead call is now gone from
+    // this file.)
     //
     // So anchor liveness on MEASURED quantities.
     expect(perRoundSamples.length, "the sim must have sampled >= 30 settled rounds").to.be.gte(30);

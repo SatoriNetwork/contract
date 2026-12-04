@@ -1,9 +1,9 @@
 // B-1 (block-B audit 2026-07-28) — an untrusted game adapter must not be able to
 // brick the score path.
 //
-// docs/narratives/A_game_adapters.md:26 states the adapter's score() "MUST NOT
-// revert" and concludes a malicious adapter "can never brick the score path with
-// a revert loop". Nothing enforced that: SatoriEngine._scoreAdapterPrediction
+// docs/narratives/A_game_adapters.md "The idea" stated that the adapter's score()
+// "MUST NOT revert" and concluded a malicious adapter "can never brick the score
+// path with a revert loop". Nothing enforced that: SatoriEngine._scoreAdapterPrediction
 // called IPredictionGame(impl).score() as a plain external call, and community
 // adapters are registrable permissionlessly (registerCommunityGameAdapter behind
 // CAP_REGISTER_GAME_ADAPTER). So a hostile adapter could jam settlePrediction

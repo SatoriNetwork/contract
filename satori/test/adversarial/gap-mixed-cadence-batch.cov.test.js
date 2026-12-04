@@ -3,10 +3,10 @@
 // GAP (IMPORTANT): a SINGLE predictMultipleWithPayloads batch that mixes a
 // cadence-1 (ABC) stream and a cadence>=2 (AB) stream, then settling both.
 //
-// The validation loop captures `cadences[i]` PER-ENTRY (Satori.sol ~1467) and
-// `_makePrediction` stores a per-prediction `isABC` flag via `_withABC`
-// (~1582/1605). `_scorePreviousPrediction` branches ABC-vs-AB off that stored
-// PER-SLOT flag (~1861/1872):
+// `_scorePreviousPrediction` (SatoriEngine) picks each leg's lens when it
+// settles, from the stream's cadence and the game's target (`_scoringInfo`,
+// `_scoringValues`): nothing is stored per prediction, so each game of a
+// batch is read on its own:
 //   - ABC (cadence==1): anchor = B (first value after predRound),
 //                       post   = C (second value after predRound).
 //   - AB  (cadence>=2): anchor = A (value AT predRound),
@@ -16,10 +16,10 @@
 // predict call): StreamCadence.test.js + scoring.cov2 [A]/[B] cover AB/ABC
 // scoring/void/evict/miss but never together in one batch; PerStreamPower /
 // BatchPrediction cover multi-stream batches but ONLY default cadence-1 streams.
-// No test ever puts two DIFFERENT-cadence games in one batch — the exact place
-// the per-slot flag could diverge. A regression that wrote one cadence for the
-// whole batch (hoisting the cadence read out of the loop, or `_withABC`
-// clobbering across slots) would silently mis-score one leg with NO revert:
+// No test ever puts two DIFFERENT-cadence games in one batch, the exact place
+// the two lenses could cross. A regression that read one cadence for the
+// whole batch (hoisting the cadence read out of the loop) would silently
+// mis-score one leg with NO revert:
 // an ABC scored as AB compares the wrong anchor (value-at-predRound instead of
 // first-after), flipping correct/void/incorrect and mis-paying.
 //

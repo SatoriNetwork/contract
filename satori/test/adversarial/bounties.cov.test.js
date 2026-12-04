@@ -98,11 +98,11 @@ describe("ADV-COV bounties", function () {
 
   // ------------------------------------------------------------------
   // GAP (high): "Conservation when pot fully drains to the winners."
-  //   Design (bounty-staking.md conservation, lines 187-194):
-  //     Σ stakers' (predictorAmount + fee) == share-sum, and within dust the
-  //     round pot is fully accounted for when EVERY staker is credited.
+  //   Design (A_bounties.md "Conservation"):
+  //     the winners' shares sum to the round pot, within dust, when EVERY
+  //     boosted staker wins: no payout fee, the whole share reaches the winner.
   //   Baseline (GREEN): three equal stakers all settle -> the captured round
-  //   pot is fully distributed (predictor stakes + fee), zero stranded residue.
+  //   pot is fully distributed (predictor stakes), zero stranded residue.
   // ------------------------------------------------------------------
   it("[high] full happy path: round pot fully drains to winners, nothing stranded", async function () {
     // pool=100 rate=100 -> the round's first scoring drips exactly 100.

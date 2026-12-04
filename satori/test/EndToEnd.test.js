@@ -146,7 +146,7 @@ describe("End-to-End Integration: Full Satori Protocol Flow", function () {
   it("5 — Day 1: set stream value (valueA = 1000) and both predict UP", async function () {
     // Supply BEFORE any prediction/scoring happens. Everything from here to the
     // claim in step 9 is eager CREDIT into unclaimedRewards only — no mint
-    // (docs/narratives/A_rewards.md:100-125).
+    // (docs/narratives/A_rewards.md "Scoring is lazy; credit is eager").
     totalSupplyBeforePredicts = await satori.totalSupply();
 
     await registry.setValue(streamId, 1000); // valueA

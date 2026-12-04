@@ -2,7 +2,7 @@
  * GAP: setPredictorFee read FRESH at score time → retroactive skim of an
  *      already-committed (default-fee) delegated prediction.
  *
- * _splitReward (SatoriRewards.sol ~1315) reads predictorFeeStored[user]
+ * _splitReward (SatoriRewards.sol) reads predictorFeeStored[user]
  * directly at scoring time — there is NO snapshot of the rate at predict
  * time. The contract comment (SatoriRewards.sol) claims the
  * one-shot setPredictorFee "locks on first use ... so the score path reads

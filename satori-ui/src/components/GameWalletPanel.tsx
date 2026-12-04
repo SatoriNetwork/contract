@@ -14,6 +14,9 @@ const ZERO = '0x0000000000000000000000000000000000000000';
 /// funding step pins it instead of asking the wallet to estimate.
 const TRANSFER_GAS = BigInt(21000);
 
+/// The button that undelegates and keeps the key. The removal dialog quotes it.
+const turnOffLabel = (lockFree: boolean) => (lockFree ? 'Turn off' : 'Turn off & unlock SATORI');
+
 function shortAddress(addr: string): string {
   if (!addr || addr.length < 10) return addr;
   return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
@@ -47,7 +50,7 @@ interface SetupState {
 /// The import-an-existing-key path exists but is deliberately UNDER-sold — a
 /// funded key in browser storage is a much bigger prize than a delegate key
 /// that guards gas dust.
-export function GameWalletPanel() {
+export function GameWalletPanel({ lockFree }: { lockFree: boolean }) {
   const { contracts } = useContracts();
   const wallet = useWallet();
   const gw = wallet.gameWallet;
@@ -427,7 +430,7 @@ export function GameWalletPanel() {
           {gw.address && <KeyRow address={gw.address} privateKey={null} walletName={walletName} />}
           <ForgetRow key="gw-forget-row" gw={gw} delegated={delegated} run={run} acting={acting}
             undelegate={undelegateNow} sweep={sweepNow} sweepable={sweepableNow}
-            sweepTo={wallet.lastExternalAddress} walletName={walletName}
+            sweepTo={wallet.lastExternalAddress} walletName={walletName} lockFree={lockFree}
 />
         </div>
       </div>
@@ -467,8 +470,15 @@ export function GameWalletPanel() {
         {needsSetup && (
           <div className="space-y-1.5" data-testid="gw-setup-checklist">
             <p className="text-xs text-gray-500">
+              {lockFree ? (
+                <>
+                  Three one-time steps. Your SATORI stays in {walletName} throughout, and you can
+                  turn instant signing off any time.
+                </>
+              ) : (<>
               Three one-time steps. Your SATORI stays in {walletName} throughout (it locks there
               while instant signing is on — you can turn it off any time).
+              </>)}
             </p>
             {!mainAddress && (
               <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-800 dark:text-amber-300">
@@ -575,7 +585,7 @@ export function GameWalletPanel() {
             <SetupStep
               done={delegated}
               label={`Approve once in ${walletName}`}
-              detail={`The only approval you have to sign. It lets Satori predict with your SATORI's weight while the tokens stay in ${walletName} — they lock there until you turn instant signing off, which frees them the next round.`}
+              detail={`The only approval you have to sign. It lets Satori predict with your SATORI's weight while the tokens stay in ${walletName}.${lockFree ? '' : ' They lock there until you turn instant signing off, which frees them the next round.'}`}
               blocked={!(restricted && feeZero) ? 'Configure first' : undefined}
               action={
                 <button
@@ -654,10 +664,10 @@ export function GameWalletPanel() {
                 onClick={() => run('undelegate', undelegateNow)}
                 disabled={acting !== null || !wallet.mainSigner}
                 className="flex-1 py-1.5 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 rounded transition-colors disabled:opacity-50"
-                title="Unlock your SATORI and end instant signing entirely"
+                title={lockFree ? 'End instant signing entirely' : 'Unlock your SATORI and end instant signing entirely'}
                 data-testid="gw-undelegate"
               >
-                {acting === 'undelegate' ? '…' : 'Turn off & unlock SATORI'}
+                {acting === 'undelegate' ? '…' : turnOffLabel(lockFree)}
               </button>
             )}
           </div>
@@ -674,7 +684,7 @@ export function GameWalletPanel() {
 
         <ForgetRow key="gw-forget-row" gw={gw} delegated={delegated} run={run} acting={acting}
           undelegate={undelegateNow} sweep={sweepNow} sweepable={sweepableNow}
-          sweepTo={wallet.lastExternalAddress} walletName={walletName}
+          sweepTo={wallet.lastExternalAddress} walletName={walletName} lockFree={lockFree}
 />
       </div>
     </div>
@@ -835,7 +845,7 @@ function KeyRow({ address, privateKey, walletName }: {
 /// accident, while typing the passphrase proves the person at the keyboard is
 /// the owner. It is verified by actually decrypting the keystore, so a wrong
 /// one cannot get through.
-function ForgetRow({ gw, delegated, run, acting, undelegate, sweep, sweepable, sweepTo, walletName }: {
+function ForgetRow({ gw, delegated, run, acting, undelegate, sweep, sweepable, sweepTo, walletName, lockFree }: {
   gw: ReturnType<typeof useWallet>['gameWallet'];
   delegated: boolean;
   run: (label: string, fn: () => Promise<unknown>) => Promise<void>;
@@ -850,6 +860,7 @@ function ForgetRow({ gw, delegated, run, acting, undelegate, sweep, sweepable, s
   sweepable: () => Promise<bigint>;
   sweepTo: string | null;
   walletName: string;
+  lockFree: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pass, setPass] = useState('');
@@ -933,12 +944,15 @@ function ForgetRow({ gw, delegated, run, acting, undelegate, sweep, sweepable, s
                 <p className="text-xs text-gray-600 dark:text-gray-300">
                   This also <strong>undelegates your prediction power</strong> so it is not left
                   behind a key you no longer hold — which means{' '}
-                  <strong>you will not be able to predict for about a day</strong> while your
-                  SATORI unlocks.
+                  {lockFree ? (
+                    <strong>you will not be able to predict until the next round</strong>
+                  ) : (
+                    <><strong>you will not be able to predict for about a day</strong> while your SATORI unlocks</>
+                  )}.
                 </p>
                 <p className="text-xs text-gray-500">
-                  You do not have to delete anything just to stop using instant signing. &ldquo;Turn
-                  off &amp; unlock SATORI&rdquo; undelegates and leaves the key in place, so you can
+                  You do not have to delete anything just to stop using instant signing.
+                  {' '}&ldquo;{turnOffLabel(lockFree)}&rdquo; undelegates and leaves the key in place, so you can
                   go back to predicting with {walletName} and switch back later.
                 </p>
               </>

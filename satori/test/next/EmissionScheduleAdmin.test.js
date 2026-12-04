@@ -153,7 +153,7 @@ describe("SatoriHub — emission ratio lever", function () {
       expect(await hub.emissionRateNow()).to.equal(BASE);
     });
 
-    it("switching 1.0 -> 0.618 rebases the threshold to issued + 730 x rate (no burst)", async function () {
+    it("switching 1.0 -> 0.618 rebases the threshold to issued + STEP_ROUNDS x rate (no burst)", async function () {
       await hub.connect(admin).setEmissionRatio(ONE);
       await issueTo(hub, token, rw, ethers.parseEther("10000000"));
       const issued = await issuedOf(hub);

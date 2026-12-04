@@ -5,8 +5,8 @@
  * Targets the remaining MEDIUM-priority coverage_gaps from the audit's
  * _raw_review.json that the first coverage file
  * (dependencies-wiring.cov.test.js) does NOT cover, AND asserts the
- * post-audit CONTRACT CHANGE: the platform-fee recipient is now a HARD-CODED
- * compile-time CONSTANT.
+ * post-audit CONTRACT CHANGES: the platform fee left rewards for the token,
+ * and the marketing recipient is storage, not a constant.
  *
  * What cov.test.js already covers (SKIPPED here):
  *   - setSatoriCore one-shot + deployer/zero guards, per child.
@@ -18,24 +18,27 @@
  *
  *   1. Fee recipients after the platform fee moved to the immutable SatoriToken
  *      (see test/next/DevFee.test.js): the platform/dev fee no longer lives on
- *      rewards at all — the token carries it as an immutable PLATFORM_FEE_RECIPIENT
- *      (no setter). Rewards keeps only the MARKETING recipient, a constructor-set
- *      immutable (no setter). Neither can be redirected on-chain.
+ *      rewards at all. The token carries it as an immutable PLATFORM_FEE_RECIPIENT
+ *      (no setter). Rewards keeps only the MARKETING recipient, in storage
+ *      (`marketingFeeRecipient`): the constructor and `initialize` set it, and
+ *      only the recipient itself can hand it on, in two steps. No admin can
+ *      redirect either.
  *
  *   2. setPlatformFeeRecipient / wireFeeRecipient DO NOT EXIST on rewards; the
  *      platform recipient getter is gone from rewards entirely. The admin has NO
  *      path to redirect any fee. Asserted via the contract surface.
  *
  *   3. Admin-role wiring is SEPARATE from the recipient: setAdmin transfers
- *      the admin role (admin-only, non-zero), and the recipient constant is
- *      untouched by an admin transfer.
+ *      the admin role (by the admin, or the token's appoint authority as a
+ *      recovery path; non-zero), and the marketing recipient is untouched by
+ *      an admin transfer.
  *
- *   4. owner() cross-reference wiring: Satori.owner() resolves through
- *      satoriRewards.admin() and tracks a setAdmin transfer — the
- *      "owner" identity is the admin role, never the fee recipient.
+ *   4. owner() is the ownerless signal: Satori.owner() always returns
+ *      address(0). It does not surface the admin role and a setAdmin transfer
+ *      leaves it alone; the admin is read via satoriRewards.admin().
  *
  * Intended behavior is asserted from the contracts' CURRENT NatSpec/code
- * (SatoriRewards.sol: MARKETING_FEE_RECIPIENT immutable, inert FeeSlot, setAdmin;
+ * (SatoriRewards.sol: `marketingFeeRecipient` in storage, no fee slot, setAdmin;
  * SatoriToken.sol: immutable PLATFORM_FEE_RECIPIENT; SatoriHub.sol owner()).
  *
  * All assertions reflect intended behavior; this file is expected GREEN.
@@ -51,13 +54,13 @@ const {
 const ZERO = ethers.ZeroAddress;
 // The OLD hard-coded marketing placeholder the constructor still REFUSES (a
 // recipient set to it reverts BadInput at deploy). The live marketing recipient
-// is the constructor-set immutable (TEST_MARKETING_FEE_RECIPIENT in the fixture).
+// is the one the fixture initializes with (TEST_MARKETING_FEE_RECIPIENT).
 const PLACEHOLDER_MARKETING = "0x000000000000000000000000000000000000bEEF";
 
 // Deploy a STANDALONE SatoriRewards. The platform/dev fee has moved to the
 // immutable SatoriToken (see test/next/DevFee.test.js), so the ctor no longer
-// takes initialFeeBps or a platform recipient — only the marketing recipient
-// (a constructor-set immutable). We pass the canonical TEST_MARKETING_FEE_RECIPIENT
+// takes initialFeeBps or a platform recipient, only the marketing recipient
+// (which it writes to storage). We pass the canonical TEST_MARKETING_FEE_RECIPIENT
 // so a standalone deploy stays consistent with the shared fixture. `_voting` only
 // needs to be non-zero. `coreForFlush` (optional) is a real fixture core to wire
 // so setSatoriCore's cross-ref resolution works.
@@ -75,27 +78,28 @@ async function deployStandaloneRewards(deployer, admin, coreForFlush) {
     return rw;
 }
 
-describe("COV2 dependencies-wiring: immutable fee recipient + fee-rate/owner wiring", function () {
+describe("COV2 dependencies-wiring: fee recipients + admin/owner wiring", function () {
     this.timeout(120000);
 
     // ------------------------------------------------------------------
-    // 1. IMMUTABLE platform-fee recipient: the hard-coded constant.
-    //    There is no wire, no setter, no event — only the constant getter.
+    // 1. The fee recipients: the platform one an immutable on the token, the
+    //    marketing one in rewards' storage. No wire and no admin setter for
+    //    either.
     // ------------------------------------------------------------------
-    describe("fee recipients: marketing immutable on rewards; platform on the token", function () {
-        it("MARKETING_FEE_RECIPIENT() equals the constructor-passed recipient on a standalone deploy", async function () {
+    describe("fee recipients: marketing in rewards' storage; platform on the token", function () {
+        it("marketingFeeRecipient() equals the constructor-passed recipient on a standalone deploy", async function () {
             const [deployer] = await ethers.getSigners();
             const rw = await deployStandaloneRewards(deployer, deployer);
             // platform fee moved to immutable token (see test/next/DevFee.test.js):
             // the platform recipient is no longer a rewards ctor arg. The MARKETING
-            // recipient is still a constructor-set immutable on rewards.
+            // recipient still is: on a standalone deploy the ctor writes it to storage.
             expect(await rw.marketingFeeRecipient()).to.equal(ethers.getAddress(TEST_MARKETING_FEE_RECIPIENT));
             // feeSlot was removed 2026-08-31 with the dead fee storage; its
             // absence is a stronger statement than its inertness was.
             expect(rw.feeSlot).to.equal(undefined);
         });
 
-        it("MARKETING_FEE_RECIPIENT() equals the fixture's TEST recipient; the platform recipient now lives on the token", async function () {
+        it("marketingFeeRecipient() equals the fixture's TEST recipient; the platform recipient now lives on the token", async function () {
             const f = await deploySatoriFixture();
             expect(await f.rewards.marketingFeeRecipient()).to.equal(ethers.getAddress(TEST_MARKETING_FEE_RECIPIENT));
             // platform fee moved to immutable token (see test/next/DevFee.test.js):
@@ -163,8 +167,8 @@ describe("COV2 dependencies-wiring: immutable fee recipient + fee-rate/owner wir
 
     // ------------------------------------------------------------------
     // 3. The admin role is a SEPARATE authority from the recipient:
-    //    admin-only, non-zero, transferable via setAdmin. None of these
-    //    touch the recipient constant.
+    //    non-zero, transferable via setAdmin by the admin (the token's appoint
+    //    authority keeps a recovery path). None of these touch the recipient.
     // ------------------------------------------------------------------
     describe("admin role wiring is separate from the recipient", function () {
         let f, rewards, admin, stranger, recipient;
@@ -175,7 +179,7 @@ describe("COV2 dependencies-wiring: immutable fee recipient + fee-rate/owner wir
             admin = f.owner;             // fixture sets admin = owner
             stranger = f.signers[1];
             // platform fee moved to immutable token (see test/next/DevFee.test.js):
-            // the surviving rewards-side fee immutable is the MARKETING recipient.
+            // the one fee recipient left on rewards is the MARKETING recipient.
             recipient = await rewards.marketingFeeRecipient();
         });
 
@@ -208,7 +212,7 @@ describe("COV2 dependencies-wiring: immutable fee recipient + fee-rate/owner wir
             await rewards.connect(thirdAdmin).setAdmin(admin.address);
             expect(await rewards.admin()).to.equal(admin.address);
 
-            // The fee recipient immutable (marketing) never moved — the platform
+            // The marketing recipient never moved (no admin can move it); the platform
             // fee itself now lives on the token (see test/next/DevFee.test.js).
             expect(await rewards.marketingFeeRecipient()).to.equal(recipient);
         });
@@ -235,7 +239,7 @@ describe("COV2 dependencies-wiring: immutable fee recipient + fee-rate/owner wir
             expect(await f.satori.owner()).to.equal(ethers.ZeroAddress);
             expect(await rewards.admin()).to.equal(newAdmin.address);
 
-            // The fee recipient immutable is decoupled from owner() — the MARKETING
+            // The fee recipient is decoupled from owner(): the MARKETING
             // recipient is unchanged by the admin transfer (the platform fee now
             // lives on the token, see test/next/DevFee.test.js).
             expect(await rewards.marketingFeeRecipient()).to.equal(ethers.getAddress(TEST_MARKETING_FEE_RECIPIENT));

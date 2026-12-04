@@ -3,20 +3,20 @@
 //  prediction-delegated"
 //
 // Location:
-//   Satori.sol:delegatePredictionPower line 1888 — computes
-//     `predictionPower = balanceOf(msg.sender)` and forwards ONLY the raw
-//     ERC20 balance to SatoriRewards.delegatePredictionPower; the
+//   SatoriHub.delegatePredictionPower (the pre-split Satori.sol's when found)
+//     forwards ONLY the raw ERC20 balance, `token.balanceOf(user)`, to
+//     SatoriRewards.delegatePredictionPower; the
 //     unclaimedRewards eager-credit shadow is excluded.
-//   SatoriRewards.sol:getPredictionPower lines 1843-1853 — for an UNdelegated
-//     user returns `_balanceOf + unclaimedRewards + di.power`; once delegated
+//   SatoriRewards.getPredictionPower: for an UNdelegated user returns
+//     `_stillBalance(user) + unclaimedRewards[user] + inbound`; once delegated
 //     returns 0.
 //
 // INTENDED behavior (per the eager-credit feature + power conservation):
 //   getPredictionPower(user) = balanceOf(user) + unclaimedRewards(user)
 //                              + delegatedPower(user)
 //   (see EagerCredit.test.js and SatoriRewards.sol, and the
-//    direct-prediction path which snapshots ownPower = _balanceOf + unclaimedRewards
-//    at lines 881/1088).
+//    direct-prediction path which snapshots own = _stillBalance + unclaimedRewards
+//    in `bumpUnsettled`).
 //
 //   Delegation should be power-CONSERVING: when a user with prediction power
 //   P = B + X (B = balanceOf, X = unclaimedRewards) delegates to D, D's

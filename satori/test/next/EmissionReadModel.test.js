@@ -6,7 +6,7 @@ const { BASE, issuedOf, issueTo, rewardsSigner, advanceRound, atRound } = requir
 
 // docs/issues/events-are-the-read-model.md: `emission().issued` and
 // `merkleReserveCumulative` must be rebuildable from the hub's logs alone, at
-// every point, whatever order banks, scores and fee changes happen in.
+// every point, whatever order banks, scores and steps happen in.
 
 const UP = 1;
 const SIMPLE3 = "createSimpleDataStream(string,address,uint24)";

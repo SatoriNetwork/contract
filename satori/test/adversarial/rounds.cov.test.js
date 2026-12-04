@@ -5,7 +5,7 @@
  * adversarial-findings/_raw_review.json (system == "rounds"):
  *
  *   [HIGH] Location-independence of scoring across a multi-round settle gap
- *          (narrative line 93). A round-R prediction settled via permissionless
+ *          (A_rounds.md "What's NOT round-clocked"). A round-R prediction settled via permissionless
  *          settlePrediction many rounds later — with NO predict/flush/setValue
  *          in the intervening rounds — must pay identically to immediate
  *          settlement, because scoring reads R's FROZEN per-round records

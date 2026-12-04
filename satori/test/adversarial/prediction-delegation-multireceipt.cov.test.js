@@ -4,8 +4,8 @@
  * AUDIT FINDING (HIGH) — dependencies-wiring:
  *   "syncPredictionDelegation drops earlier same-round receipt from
  *    per-delegator checkpoint (pool vs Σ-effective divergence)"
- *   SatoriRewards.sol:syncPredictionDelegation lines 1731-1748
- *   (driven by Satori.sol:_update line 2017)
+ *   SatoriRewards.syncPredictionDelegation
+ *   (driven by the token's _update: the pre-split Satori.sol's when found, SatoriToken's hook now)
  *
  * Mechanism under test:
  *   When a prediction-delegator receives TWO separate token transfers in the
@@ -22,7 +22,7 @@
  *   Result: the rate denominator (pool) folds in startBalance+value1+value2
  *   (= 200), but the per-delegator walk reads only startBalance+value2 (= 150).
  *   For a SOLE delegator, the documented invariant `pool == Σ effective`
- *   (SatoriRewards.sol comment 1577-1578) requires her to receive the ENTIRE
+ *   (SatoriRewards.sol's comments) requires her to receive the ENTIRE
  *   delegatorsShare. The bug under-credits her by value1's slice (orphaned,
  *   never minted).
  *

@@ -115,7 +115,7 @@ describe("ADV-COV scoring", function () {
     // Snapshot the reward ledger before settling the void.
     // P3 — WRONG LEDGER. Settling only ever CREDITS `unclaimedRewards`
     // (_creditReward, SatoriRewards.sol); the only user-facing mint is
-    // inside `_claimFor` (:1638), i.e. only on `claim()`. `balanceOf` therefore
+    // inside `_claimFor`, i.e. only on `claim()`. `balanceOf` therefore
     // cannot move across `settlePrediction` under ANY behaviour, so the old
     // `balanceOf == balBefore` check was frozen at zero by construction: a void
     // branch that paid a FULL reward would have left it green (a genuinely
@@ -518,7 +518,7 @@ describe("ADV-COV scoring", function () {
     await nextRound();
     await registry.setValue(sid, 9200); // C > B -> all UP correct
 
-    // Under eager credit, 1% (REFERRAL_BPS) is skimmed from each predictor
+    // Under eager credit, 5% (REFERRAL_BPS) is skimmed from each predictor
     // reward at credit time. These voters set no referral, so every skim routes
     // to MARKETING_FEE_RECIPIENT's unclaimedRewards bucket. Conservation must be
     // measured over the winners' NET buckets PLUS that marketing bucket so the
@@ -536,11 +536,11 @@ describe("ADV-COV scoring", function () {
       expect(delta).to.be.gte(0n);
       sumRewards += delta;
     }
-    // Add the 1% skim that landed in the marketing/referral bucket for these
+    // Add the 5% skim that landed in the marketing/referral bucket for these
     // credits, so sumRewards reconstructs the GROSS distribution (winner net +
     // diverted cut) and the pool-level invariant stays exact.
     const marketingDelta = (await rewards.unclaimedRewards(MARKETING)) - marketingBefore;
-    expect(marketingDelta).to.be.gt(0n, "the 1% referral skim must land in the marketing bucket");
+    expect(marketingDelta).to.be.gt(0n, "the 5% referral skim must land in the marketing bucket");
     sumRewards += marketingDelta;
 
     // Conservation: never pays out more than the pool.

@@ -164,7 +164,7 @@ describe("[adversarial-cov2] stream-adapters (medium-priority gaps)", function (
   // a CONTRACT WITH CODE that lacks getValue() (distinct from the EOA case
   // cov.test.js covered). validate only checks nonzero target, so create must
   // succeed and the failure must surface only at updateValue.
-  // CustomAdapter.sol validate / :36 readValue.
+  // CustomAdapter.sol `validate` / `readValue`.
   // ---------------------------------------------------------------------------
   describe("Custom adapter broken-target (contract w/ code, no getValue)", function () {
     it("create succeeds against a code-bearing target lacking getValue, updateValue reverts", async function () {

@@ -1,8 +1,8 @@
 // ============================================================================
 // ACCEPTED conservation-only adapter trust boundary (community-adapter caveat).
 //
-// SatoriRewards.scoreAdapterPrediction (the score/total model, NatSpec
-// ~L285-298) gives a community adapter total control over BOTH halves of every
+// SatoriRewards.scoreAdapterPrediction (the score/total model, told over its
+// adapter-game storage) gives a community adapter total control over BOTH halves of every
 // payout: each user's numerator (userScore × multiplier) AND the round's shared
 // denominator `total` (pinned to the FIRST scorer). The protocol's ONLY defense
 // is conservation:

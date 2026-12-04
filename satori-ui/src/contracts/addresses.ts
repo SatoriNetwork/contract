@@ -28,7 +28,7 @@ export interface ContractAddresses {
   bounties: string;
   // SatoriMerkle — the off-chain reward claim channel (a second, isolated core
   // minter). Reachable on-chain via hub.satoriMerkle(); held here so the
-  // OwnerTab can call setMerkleRoot without an async lookup.
+  // off-chain tab can call setMerkleRoot without an async lookup.
   merkle: string;
   // SatoriRewardsLens — read-only computed views (predictorFeeBps, per-direction
   // weights, and getTotalClaimableRewards, which moved off SatoriRewards).

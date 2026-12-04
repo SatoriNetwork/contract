@@ -4,11 +4,11 @@
 //    with their power loses (orphans) their earned share of that round"
 //
 // Location: SatoriRewards.sol _accrueDelegatorRewards close-period walk
-//   (lines 1366-1378, `to = endRound - 1`) interacting with
+//   (`to = endRound - 1`) interacting with
 //   delegatePredictionPower close-out (the live pool is decremented but the
 //   per-(delegate,game,round) FROZEN snapshot delegatedPower captured at
-//   predict time is NOT touched, lines ~1779-1801) and the _splitReward rate
-//   denominator (lines 1251-1252).
+//   predict time is NOT touched) and the _splitReward rate
+//   denominator.
 //
 // INTENT (A_prediction_delegation.md): the predictor's reward at score time
 // is computed against a FROZEN (ownPower, delegatedPower) snapshot taken at

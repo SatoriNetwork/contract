@@ -136,7 +136,8 @@ describe("YesNoGame — adapter end-to-end via the protocol's dispatch", functio
       expect(await yesNo.configs(yesNoGameId)).to.equal(threshold);
 
       // validateForStream runs once at create time and reverts on a bad config
-      // (A_game_adapters.md:48), so a malformed blob never reaches the latch.
+      // (A_game_adapters.md "The interface"), so a malformed blob never reaches
+      // the latch.
       await expect(
         satori.connect(owner).createGame(streamId, 1, "0x1234", "bad-cfg")
       ).to.be.revertedWithCustomError(yesNo, "InvalidConfig");

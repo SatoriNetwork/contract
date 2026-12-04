@@ -50,11 +50,12 @@ const TOKENS_PER_ROUND = ethers.parseEther("1440");
 let ON_CHAIN_GROSS;
 // The referral-cut sink: 5% (REFERRAL_BPS=500) is skimmed from every reward
 // credit (predictor win, delegator share) at credit time. When the earner has no
-// referral (or a self-referral) the cut routes here. The platform fee is
+// referral (a self-referral cannot be set) the cut routes here. The platform fee is
 // EXCLUDED from the skim (it is off-budget at the token).
 const REFERRAL_BPS = 500n;
-// The marketing recipient: the constructor-set immutable configured by the
-// shared fixture. The referral fallback routes the skim here.
+// The marketing recipient: the address the shared fixture initializes the
+// rewards proxy with (`marketingFeeRecipient`, storage that only the recipient
+// itself can hand on). The referral fallback routes the skim here.
 const MARKETING = TEST_MARKETING_FEE_RECIPIENT;
 
 async function advanceRound() {

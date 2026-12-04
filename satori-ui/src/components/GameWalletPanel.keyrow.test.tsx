@@ -56,12 +56,12 @@ beforeEach(() => {
 
 describe('an existing wallet can always surrender its address', () => {
   it('shows the address in full, not truncated', () => {
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     expect(screen.getByTestId('gw-full-address')).toHaveTextContent(ADDRESS);
   });
 
   it('offers it for copying — reading 42 hex characters off a screen is not a plan', () => {
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     fireEvent.click(screen.getByTestId('gw-copy-address'));
     expect(mockWriteText).toHaveBeenCalledWith(ADDRESS);
   });
@@ -69,12 +69,12 @@ describe('an existing wallet can always surrender its address', () => {
 
 describe('the key is reachable after setup, not only during it', () => {
   it('hides the key until asked', () => {
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     expect(screen.getByTestId('gw-key-value')).not.toHaveTextContent(KEY);
   });
 
   it('reveals it on tap, and hides it again', () => {
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     fireEvent.click(screen.getByTestId('gw-toggle-key'));
     expect(screen.getByTestId('gw-key-value')).toHaveTextContent(KEY);
     fireEvent.click(screen.getByTestId('gw-toggle-key'));
@@ -82,13 +82,13 @@ describe('the key is reachable after setup, not only during it', () => {
   });
 
   it('copies the key without needing it revealed first', () => {
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     fireEvent.click(screen.getByTestId('gw-copy-key'));
     expect(mockWriteText).toHaveBeenCalledWith(KEY);
   });
 
   it('states the blast radius accurately — predictions and gas, not funds', () => {
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     expect(screen.getByText(/cannot touch them/i)).toBeInTheDocument();
   });
 });
@@ -97,14 +97,14 @@ describe('while the keystore is locked', () => {
   beforeEach(() => { mockGw = { ...baseGw, unlocked: false, privateKey: null, signer: null }; });
 
   it('still gives up the address — that is what you fund', () => {
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     expect(screen.getByTestId('gw-full-address')).toHaveTextContent(ADDRESS);
   });
 
   it('offers no dead reveal button, and says why', () => {
     // The key genuinely is not in memory while locked, so a button here would
     // be a lie rather than a locked door.
-    render(<GameWalletPanel />);
+    render(<GameWalletPanel lockFree={false} />);
     expect(screen.queryByTestId('gw-toggle-key')).toBeNull();
     expect(screen.getByTestId('gw-key-locked')).toBeInTheDocument();
   });

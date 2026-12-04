@@ -9,7 +9,7 @@
  * fee" (docs/design/immutable-dev-fee.md). As a result:
  *   - rewards.accrueProtocolFee() / applyFeeSchedule() / PLATFORM_FEE_RECIPIENT()
  *     and the auto fee-schedule (FEE_MID_BPS/FEE_FLOOR_BPS/FEE_DROP_ROUND) NO
- *     LONGER EXIST on rewards; feeSlot() is retained but inert (returns (0,0)).
+ *     LONGER EXIST on rewards, and neither does feeSlot() (gone 2026-08-31).
  *   - The dev fee's 20/10/5 step-down schedule and its immutable, non-admin,
  *     no-setter recipient are covered by test/next/DevFee.test.js.
  *

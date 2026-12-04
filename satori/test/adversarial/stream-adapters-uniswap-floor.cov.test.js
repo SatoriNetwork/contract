@@ -1,7 +1,7 @@
 // Adversarial finding (low) — stream-adapters:
 // "Uniswap TWAP tick truncates toward zero instead of flooring —
 //  off-by-one on negative ticks"
-//   location: adapters/UniswapV3Adapter.sol:readValue (line 87)
+//   location: adapters/UniswapV3Adapter.sol, `readValue`
 //
 // INTENDED behavior (per canonical Uniswap OracleLibrary.consult, which the
 // adapter docstring claims to mirror: "raw, signed, monotonic … the

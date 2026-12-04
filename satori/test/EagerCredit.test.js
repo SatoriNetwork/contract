@@ -169,7 +169,8 @@ describe("EagerCredit — v5 score-time eager credit semantics", function () {
     const balBefore = await satori.balanceOf(alice.address);
     await satori.connect(alice)['claim()']();
     expect(await rewards.unclaimedRewards(alice.address)).to.equal(0n);
-    // Net minted to alice = owed (no referral set → no 1% cut).
+    // Minted to alice = owed: the 5% cut was taken at credit (to the marketing
+    // recipient, alice having set no referral), so the claim takes nothing more.
     expect((await satori.balanceOf(alice.address)) - balBefore).to.equal(owed);
   });
 });

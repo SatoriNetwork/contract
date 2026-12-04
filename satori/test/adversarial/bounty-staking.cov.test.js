@@ -8,7 +8,7 @@
 //     asserts the global conservation invariant directly; BountyShareStake
 //     only checks the 2:1 stake ratio.
 //   * (med) stakeLockedUntil monotonic non-decreasing across multi-round
-//     predicts (the max() update on line 666-667). A later predict in a
+//     predicts (the max() update in `applyBoost`). A later predict in a
 //     higher round must RAISE the lock; a re-predict cannot LOWER it.
 //   * (med) Unstake boundary at currentRound == stakeLockedUntil: the guard
 //     is `stakeLockedUntil > currentRound`, so unstake must REVERT while
@@ -166,8 +166,8 @@ describe("COV bounty-staking: conservation, lock monotonicity/boundary, residue"
   // is the exact property under test. So we drive the SAME single binary game
   // instead: build a winning streak so a LATER same-game predict in a strictly
   // higher round carries multiplier > 0, takes a fresh applyBoost snapshot, and
-  // moves the per-token lock forward via the max() update (SatoriBounties.sol
-  // ~line 770-772). Identical property, identical code path — minus the
+  // moves the per-token lock forward via the max() update (SatoriBounties.
+  // applyBoost). Identical property, identical code path, minus the
   // now-illegal second binary game.
   it("stakeLockedUntil is monotonic non-decreasing across multi-round predicts (max update)", async function () {
     await stakeFor(bounties, alice, usd, ethers.parseEther("100"));

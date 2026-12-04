@@ -18,8 +18,8 @@
  *   [med] Conservation of the scored round's budget: with the fee off-budget AND
  *         no bonus reservation, Σ predictorPool (net of the 5% referral skim,
  *         re-homed to marketing) == the gross — no fee term, no bonus term.
- *   [med] The rewards child holds NO fee recipient and NO redirect path (feeSlot
- *         is retained inert).
+ *   [med] The rewards child holds NO platform-fee recipient and NO redirect path
+ *         for one, and no feeSlot: only the marketing recipient, in proxy storage.
  *
  * Intent sources: docs/narratives/A_rewards.md and
  * docs/design/immutable-dev-fee.md (fee moved to the immutable token).
@@ -45,8 +45,8 @@ const TOKENS_PER_ROUND = ethers.parseEther("1440");
 let GROSS;
 // Referral eager-credit era: 5% (REFERRAL_BPS) is skimmed from every reward
 // credit at CREDIT time and parked in the destination's unclaimedRewards bucket.
-// bob has no referral, so his 5% routes to the constructor-set immutable
-// MARKETING_FEE_RECIPIENT. Conservation holds at the total level:
+// bob has no referral, so his 5% routes to `marketingFeeRecipient` (the address
+// the fixture initializes the proxy with). Conservation holds at the total level:
 // earner_net + marketing_cut == the gross.
 const REFERRAL_BPS = 500n;
 const skimCut = (amount) => (amount * REFERRAL_BPS) / 10000n; // floor
@@ -149,7 +149,7 @@ describe("[adv-cov2] round-budget conservation (platform-fee-moved-to-token era)
       await satori.transfer(alice.address, ethers.parseEther("100"));
     });
 
-    it("the rewards child holds NO fee recipient and NO redirect path; feeSlot is inert", async function () {
+    it("the rewards child holds NO platform-fee recipient and NO redirect path; feeSlot is gone", async function () {
       // platform fee moved to immutable token (see test/next/DevFee.test.js): the
       // rewards child no longer exposes a fee recipient or any redirect function.
       expect(typeof rewards.PLATFORM_FEE_RECIPIENT).to.equal("undefined");
@@ -159,7 +159,7 @@ describe("[adv-cov2] round-budget conservation (platform-fee-moved-to-token era)
       // Asserting its ABSENCE is strictly stronger than asserting it read (0,0):
       // there is no fee surface on rewards left to be inert.
       expect(rewards.feeSlot).to.equal(undefined);
-      // The marketing recipient (the live 5% referral sink) IS a rewards immutable.
+      // The marketing recipient (the live 5% referral sink) IS on rewards, in proxy storage.
       expect((await rewards.marketingFeeRecipient()).toLowerCase())
         .to.equal(TEST_MARKETING_FEE_RECIPIENT.toLowerCase());
     });

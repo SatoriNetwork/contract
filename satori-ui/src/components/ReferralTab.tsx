@@ -14,7 +14,7 @@ const ZERO = '0x0000000000000000000000000000000000000000';
 /// The referral cut, as a percentage.
 ///
 /// `SatoriRewards.sol` — `uint16 internal constant REFERRAL_BPS = 500`,
-/// applied at `:1107` as `amount * REFERRAL_BPS / 10000`. That is 5%.
+/// applied in `_creditReward` as `amount * REFERRAL_BPS / 10000`. That is 5%.
 ///
 /// It is INTERNAL, so there is no getter to read it from and this figure cannot
 /// be derived at runtime. Hardcoding is therefore forced, not lazy — which is

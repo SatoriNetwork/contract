@@ -7,8 +7,8 @@
  * new feature is active AT THE SAME TIME:
  *
  *   - several users predict, some WITH a referral set (predictMultipleWithReferral)
- *     and some without -> the marketing-wallet fallback (the constructor-set
- *     immutable marketing recipient) skim,
+ *     and some without -> the marketing-wallet fallback (the rewards proxy's
+ *     `marketingFeeRecipient`) skim,
  *   - some users DELEGATE prediction power to a delegate who predicts for them,
  *   - the off-chain share is set > 0 (setOffchainShareBps) so a Merkle reserve
  *     accrues, AND a Merkle root is published and claimed,

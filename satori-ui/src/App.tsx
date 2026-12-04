@@ -112,7 +112,6 @@ function App() {
       setTimeout(() => setCopiedAddress(false), 2000);
     }
   }, [wallet.address]);
-  const farming = useFarmingThreshold();
   const { contracts } = useContracts();
   // Paginated stream list — drives tabs, prediction flow ordering, and the
   // dashboard's name lookups. Replaced the legacy `useStreamData` that
@@ -164,6 +163,8 @@ function App() {
   const currentStreamId = flow.currentStream?.id ?? null;
   const streamDetail = useStreamDetail(currentStreamId);
   const dashboard = useDashboard(streamList.streams);
+  const farming = useFarmingThreshold(dashboard.data);
+  const lockFree = dashboard.data?.lockFree ?? false;
   // Voting data is Vote/Advanced-tab material; loading it at boot competed
   // with the home screen for the rate-limited public RPC. Gated on the tabs
   // that read it (VotePanel keeps its own eager instance — it mounts in-tab).
@@ -855,14 +856,9 @@ function App() {
                     <div className="card-themed p-4 text-center text-sm text-gray-400" data-testid="delegated-notice">
                       Your prediction power is delegated, so your delegate predicts for you. To predict yourself, revoke the delegation on the Advanced tab.
                     </div>
-                  ) : (dashboard.data && dashboard.data.lockedUntil > dashboard.data.currentRound) ? (
-                    // Prediction power is locked for the current round (the contract's
-                    // predict gate uses `lockedUntil > currentRound`). This happens
-                    // after revoking a delegation: you free your power but can't
-                    // predict until the next round. Read straight from chain state so
-                    // it stays correct across refreshes — no local memory needed.
-                    <div className="card-themed p-4 text-center text-sm text-gray-400" data-testid="locked-notice">
-                      Your delegation is revoked. Your prediction power stays locked for the current 24-hour round. You can predict again when the next one starts.
+                  ) : dashboard.data?.revokedThisRound ? (
+                    <div className="card-themed p-4 text-center text-sm text-gray-400" data-testid="revoked-notice">
+                      Your delegation is revoked. You can predict again when the next 24-hour round starts.
                     </div>
                   ) : (
                     <PredictionButtons
@@ -1143,7 +1139,7 @@ function App() {
                   under a category again. */}
               {activeTab === 'dashboard' && (
                 <div className="mt-4" data-testid="dashboard-instant-signing">
-                  <GameWalletPanel />
+                  <GameWalletPanel lockFree={lockFree} />
                 </div>
               )}
 
@@ -1186,7 +1182,7 @@ function App() {
                   </section>
                   <section>
                     <h2 className="text-lg font-bold mb-3">Delegation</h2>
-                    <DelegationTab />
+                    <DelegationTab lockFree={lockFree} />
                   </section>
                   {/* Only where a relayer is configured for this chain — the
                       entire pay-in-SATORI surface exists only where one does. */}

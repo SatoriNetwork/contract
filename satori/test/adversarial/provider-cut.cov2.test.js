@@ -17,8 +17,8 @@
  *   COV2-A (med): the platform-fee RECIPIENT lives on the immutable
  *   SatoriToken, not on SatoriRewards. Rewards exposes no recipient getter, no
  *   `setPlatformFeeRecipient` and no one-shot `wireFeeRecipient`, so nothing on
- *   this contract can ever redirect the fee; `feeSlot()` is retained purely to
- *   pin the proxied storage layout and reads inert. (The recipient's own
+ *   this contract can ever redirect the fee; `feeSlot()` went too, with the
+ *   dead storage behind it (2026-08-31). (The recipient's own
  *   immutability / non-admin authority is pinned in test/next/DevFee.test.js.)
  *
  * Harness: require("../fixtures"); this.timeout(120000); time.increase(86400).

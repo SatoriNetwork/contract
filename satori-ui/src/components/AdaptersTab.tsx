@@ -16,7 +16,7 @@ type FormState = { kind: 'success' | 'error'; msg: string } | null;
 
 // Shared admin read — the role lives on SatoriRewards (the hub's owner() is
 // address(0)), so admin equality decides whether the free official-register
-// forms show. Mirrors OwnerTab.
+// forms show. Mirrors useOwner's admin read.
 function useIsAdmin(): boolean {
   const { contracts } = useContracts();
   const { address } = useWallet();

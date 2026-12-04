@@ -20,7 +20,7 @@
 //   4. The platform/dev fee recipient no longer lives on rewards — it is the
 //      token's immutable PLATFORM_FEE_RECIPIENT (no setter). What we still assert
 //      on rewards is the ABSENCE of any fee-redirect surface (no
-//      setPlatformFeeRecipient/wireFeeRecipient) and that feeSlot() is inert; the
+//      setPlatformFeeRecipient/wireFeeRecipient, and no feeSlot() either); the
 //      admin can transfer admin but can never redirect the fee.
 
 const { expect } = require("chai");
@@ -225,9 +225,8 @@ describe("default-stream COVERAGE 2: cursor gaps, multi-producer conservation, g
   // CONTRACT CHANGE (platform fee moved to immutable token, see
   // test/next/DevFee.test.js): the platform/dev fee recipient no longer lives on
   // rewards at all. What we still assert here is that rewards exposes NO
-  // fee-redirect surface (no setPlatformFeeRecipient/wireFeeRecipient) and that
-  // feeSlot() is now inert — it carries only (bps, lastAccrualRound), never a
-  // recipient field.
+  // fee-redirect surface (no setPlatformFeeRecipient/wireFeeRecipient) and no
+  // feeSlot() either: the dead fee storage and its getter went 2026-08-31.
   it("rewards has no platform-fee-recipient setter and no feeSlot surface at all", async function () {
     const { rewards } = await setup();
     // platform fee moved to immutable token (see test/next/DevFee.test.js): the

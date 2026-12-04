@@ -3,8 +3,8 @@
 //   "Saturating rawPower cap makes predict-time totalWeight diverge from
 //    score-time userWeight (denominator drift), under-paying large stakes and
 //    stranding budget"
-//   location: Satori.sol:_makePrediction (1460) vs _scorePreviousPrediction
-//             (1732-1733); _packPred saturation (342-343)
+//   location: _makePrediction vs _scorePreviousPrediction; _packPred saturation
+//             (the pre-split Satori.sol's when found, SatoriEngine's now)
 //
 // THE INTENDED BEHAVIOR (the narrative's invariant — "single source of truth
 // `_deriveWeight`"): for a given (game, round, direction), the per-(game,round,

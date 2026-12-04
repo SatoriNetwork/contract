@@ -9,9 +9,10 @@
  * Gaps covered here (all asserting DOCUMENTED INTENT, all expected GREEN):
  *
  *  A. per-round boosted-token list maintenance + unstake-gate semantics (med).
- *     rewards.md:90 says predictor bounty stake auto-compounds and unstake
- *     converts back to liquid; the v6 design (SatoriBounties.sol and
- *     the BountyUnstakeStakeLocked header) pins that `boostedTokensInRound` is a
+ *     A_bounty_staking.md "Auto-compound" says predictor bounty stake
+ *     auto-compounds and unstake converts back to liquid; the v6 design
+ *     (SatoriBounties.sol and the BountyUnstakeStakeLocked header) pins that
+ *     `boostedTokensInRound` is a
  *     TELEMETRY list — the DEDUP'd set of distinct bounty tokens the user
  *     snapshotted in a round, appended in applyBoost at predict time and cleared
  *     only once ALL of the user's predictions for that round finalize — while the
@@ -21,7 +22,7 @@
  *     full settle), and the round lock (not the list) is what gates unstake.
  *
  *  B. Claimable view vs recipient/referral routed parity WITH a referral set
- *     (med). rewards.md:78-80,114-128 + ECONOMIC_CLAIMS, under EAGER CREDIT:
+ *     (med). A_rewards.md "The referral cut" and "The claim path", under EAGER CREDIT:
  *     the 5% referral cut is skimmed at CREDIT time (per reward credit, floored),
  *     credited straight to the referral's own `unclaimedRewards` bucket, and
  *     `ReferralPaid` is emitted THEN — not at the referred user's claim.
@@ -34,10 +35,10 @@
  *     parity test never sets a referral, so this routing is unpinned for the
  *     breakdown/view path.
  *
- *  C. claimFor referral attribution (med, intent rewards.md:126): the referral
- *     is read from the OWNER, not from the calling claim delegate. Under eager
- *     credit the owner's cut is credited to the OWNER's referral's bucket at
- *     earn time; the delegate's referral never receives anything.
+ *  C. claimFor referral attribution (med, intent A_rewards.md "The referral cut"):
+ *     the referral is read from the OWNER, not from the calling claim delegate.
+ *     Under eager credit the owner's cut is credited to the OWNER's referral's
+ *     bucket at earn time; the delegate's referral never receives anything.
  */
 
 const { expect } = require("chai");
@@ -264,9 +265,10 @@ describe("claim-rewards.cov B: claimable view matches recipient+referral minted 
     // aliceNet` and `refMintedOwn == refCut` already pinned below, comparing
     // `aliceMinted + refMintedOwn` to a gross DEFINED as `aliceNet + refCut`
     // reduces to `x == x` (P1 self-referential conservation) — unreachable-to-
-    // fail, and blind to the exact escape A_rewards.md:139 forbids (crediting the
-    // earner the full amount AND paying the referral on top). So the gross is
-    // anchored on the ROUND BUDGET, read live off the token's own dev rate:
+    // fail, and blind to the exact escape A_rewards.md "The referral cut"
+    // forbids (crediting the earner the full amount AND paying the referral on
+    // top). So the gross is anchored on the ROUND BUDGET, read live off the
+    // token's own dev rate:
     // onChainGross = residual - residual * offchainShareBps / 10000, ALL of which
     // is now distributable to predictors: the first-predictor bonus reservation
     // and the value-provider cut were both removed, so the whole on-chain gross

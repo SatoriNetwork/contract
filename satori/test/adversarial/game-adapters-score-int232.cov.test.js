@@ -1,16 +1,17 @@
 // Adversarial repro for finding (high, game-adapters):
 //   "YesNoGame.score reverts on stream values outside int128 range, violating
 //    the load-bearing 'score MUST NOT revert' invariant"
-//   location: contracts/games/YesNoGame.sol (IStreamRegistryMin) and :142-143 (score)
+//   location: contracts/mocks/YesNoGame.sol, `IStreamRegistryMin` and `score`
 //
-// Intent (docs/narratives/A_game_adapters.md:21,41): the adapter's `score`
-// function MUST NOT revert. Pending data is signaled by scored=false. A buggy
-// or malicious adapter "can never brick the score path with a revert loop".
+// Intent (docs/narratives/A_game_adapters.md "The idea", as it read when this
+// was found): the adapter's `score` function MUST NOT revert. Pending data is
+// signaled by scored=false. A buggy or malicious adapter "can never brick the
+// score path with a revert loop".
 //
 // The registry stores stream values as int232 and setValue(uint32, int232)
-// accepts ANY int232 (SatoriRegistry.sol,447). YesNoGame's local interface
+// accepts ANY int232 (SatoriRegistry.sol). YesNoGame's local interface
 // declares getFirstValueAfter as returning int128 and decodes the returned
-// word as int128 (YesNoGame.sol,142-143). For a stream value outside the
+// word as int128 (YesNoGame.sol `score`). For a stream value outside the
 // int128 range (|v| > ~1.7e38, trivially within int232), the ABI return-data
 // decoder validates the narrow signed type and REVERTS inside score().
 //

@@ -449,9 +449,9 @@ describe("[adv] ADMIN / AUTH / LIFECYCLE / EMERGENCY — full privileged surface
   describe("no privileged action retroactively rewrites a frozen state", function () {
     // platform fee moved to immutable token (see test/next/DevFee.test.js): the
     // auto fee schedule (feeSlot stepping 1200->600->300 via applyFeeSchedule /
-    // flushDefaultStream) no longer exists in rewards — feeSlot() is INERT and
-    // returns (0,0). The two step-down-schedule it()s are dropped; the immutable
-    // token's 20/10/5 dev-fee schedule is covered by DevFee.test.js.
+    // flushDefaultStream) no longer exists in rewards, and feeSlot() went with
+    // it. The two step-down-schedule it()s are dropped; the immutable token's
+    // dev fee, a constant 15% (`devFeeBps`), is covered by DevFee.test.js.
 
     it("setOffchainShareBps hits the cap: >= 10000 reverts, and the core mirror agrees", async function () {
       const { satori, rewards } = await deployStack(owner, publisher);

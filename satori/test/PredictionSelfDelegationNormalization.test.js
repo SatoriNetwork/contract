@@ -208,7 +208,7 @@ describe("Prediction self-delegation normalization", function () {
 
     it("delegated → self does not leak into delegatedPredictionPower[self]", async function () {
         // Pre-fix bug: after delegated → self, predictionDelegate[user] = user
-        // and the carve-out at line 822 skipped pool accounting — but a
+        // and the self-delegation carve-out skipped pool accounting, but a
         // future read of delegatedPredictionPower[user] could mistakenly
         // include carryover. Pin: after the round trip, alice's inbound
         // delegation pool is exactly what other delegators contributed

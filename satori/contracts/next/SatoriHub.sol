@@ -318,9 +318,11 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
 
     /// @notice Sets the multiplier the NEXT emission step applies; never moves
     ///         the current or next round's rate. 1e18 stops steps entirely.
-    ///         Below MIN_EMISSION_RATIO (0.001) reverts: emission is never ended
-    ///         outright (owner ruling 2026-10-14), and a mistyped `1` (wei, meant
-    ///         as 1.0) would zero the rate at the next step for good.
+    ///         Below MIN_EMISSION_RATIO (0.001) reverts, so a mistyped `1` (wei,
+    ///         meant as 1.0) cannot zero the rate in one step. There is no
+    ///         one-way end (owner ruling 2026-10-14): dust steps can truncate the
+    ///         rate to 0 wei, and a later ratio above 1e18 arms a step again at
+    ///         what is issued, which `_applySteps` takes up from 1 wei.
     ///         Leaving 1e18 re-bases the threshold to `issued + STEP_ROUNDS ×
     ///         rate`, so issuance counted while steps were off is not stepped
     ///         through in one burst.
@@ -328,10 +330,10 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
         if (msg.sender != emissionHolder()) revert Unauthorized();
         if (ratioWad < MIN_EMISSION_RATIO || ratioWad > type(uint64).max) revert BadInput();
         EmissionSchedule storage s = emission;
-        if (s.ratioWad == 1e18 && ratioWad != 1e18) {
-            uint256 rate = s.rate;
+        uint256 rate = s.rate;
+        if (rate == 0 ? ratioWad > 1e18 : s.ratioWad == 1e18 && ratioWad != 1e18) {
             uint256 next = uint256(s.issued) + STEP_ROUNDS * rate;
-            s.nextStepAt = uint128(rate == 0 || next >= NO_STEP ? NO_STEP : next);
+            s.nextStepAt = uint128(next >= NO_STEP ? NO_STEP : next);
         }
         s.ratioWad = uint64(ratioWad);
         emit EmissionRatioSet(ratioWad, s.nextStepAt, msg.sender);
@@ -400,6 +402,7 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
         uint256 n = s.stepsTaken;
         uint256 i;
         do {
+            if (rate == 0) rate = 1; // armed at 0 by setEmissionRatio
             rate = rate * ratio / 1e18;
             if (rate > ROUND_REWARD_BUDGET) rate = ROUND_REWARD_BUDGET;
             unchecked { ++n; ++i; }

@@ -6,25 +6,22 @@
 // already CONFIRMED with a kept repro and is deliberately NOT re-tested.
 //
 // This round covers the remaining MEDIUM-priority surface AND the
-// post-audit CONTRACT CHANGE that the bounty fee path now depends on:
+// post-audit CONTRACT CHANGE that the bounty fee path once depended on:
 //
 //   IMMUTABLE platform-fee recipient.
-//   * The fee recipient (the splitter) is a constructor-set immutable —
+//   * The fee recipient is the TOKEN's constructor-set immutable,
 //     `PLATFORM_FEE_RECIPIENT()`. It is fixed at deploy time and has NO
-//     setter: there is no on-chain path, ever, that redirects the fee. The
-//     shared fixture wires it to a valid non-zero, non-signer address, so no
-//     zero-address path is exercised.
-//   * `admin` can ONLY reduce the fee RATE (reduce-only) and transfer
-//     the admin role. It can NEVER redirect the fee and NEVER raise it.
+//     setter: there is no on-chain path, ever, that redirects the fee.
+//     Rewards carries no recipient getter and no `feeSlot()`.
+//   * The rewards `admin` has no dial on the fee: it can transfer the admin
+//     role, and can NEVER redirect the fee or raise it.
 //
 // Why this lives in the bounty-staking coverage set: the bounty win-credit
-// path (_accrueBountyForWinToken) reads the immutable PLATFORM_FEE_RECIPIENT
-// for the fee recipient AND `feeSlot()` for the rate (bounty fee ==
-// platform bps / 2). So the immutability of the recipient and the
-// reduce-only rate directly govern where/how much of every bounty pot is
-// skimmed as protocol fee. A regression that re-opened recipient
-// redirection, or let the rate rise, would silently re-route or inflate the
-// skim on every staker's winnings.
+// path (_accrueBountyForWinToken) used to read rewards' recipient and its
+// `feeSlot()` rate (bounty fee == platform bps / 2). No payout pays a fee
+// now, so what is pinned is that none can come back: a regression that
+// re-opened a recipient or a rate on rewards would silently skim every
+// staker's winnings.
 //
 // All assertions reflect the DOCUMENTED/CURRENT-CODE intent. Any failing
 // assertion of intended behavior is a NEW bug and gets relocated to
@@ -34,12 +31,8 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { time, loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySatoriFixture, deploySatoriFixtureWithFeeBps, pack1 , warmUpStreak , voteFor } = require("../fixtures");
-const { TEST_PLATFORM_FEE_RECIPIENT } = require("../next/splitFixture");
 
 const UP = 1;
-// The constructor-set immutable platform-fee recipient the shared fixture
-// deploys SatoriRewards with (exposed via rewards.PLATFORM_FEE_RECIPIENT()).
-const PLACEHOLDER = TEST_PLATFORM_FEE_RECIPIENT;
 
 async function deployMockToken(sym = "USDC") {
   const M = await ethers.getContractFactory("MockERC20");
@@ -110,11 +103,10 @@ describe("COV2 bounty-staking: immutable fee recipient + reduce-only rate -> bou
   });
 
   // ----------------------------------------------------------------------
-  // (1) The recipient is a constructor-set immutable. It is the
-  //     fixture-configured recipient (non-zero, non-signer) and there is NO
-  //     setter of any kind: no wireFeeRecipient, no setPlatformFeeRecipient.
-  //     The only on-chain knobs are rate-down + admin-role transfer — the fee
-  //     destination can never be redirected.
+  // (1) The recipient is the token's constructor-set immutable, and rewards
+  //     has NO setter of any kind for it: no wireFeeRecipient, no
+  //     setPlatformFeeRecipient. The rewards admin's one move here is to
+  //     transfer its role: the fee destination can never be redirected.
   // ----------------------------------------------------------------------
   it("rewards exposes no platform-fee recipient and no redirect selector", async function () {
     // platform fee moved to immutable token (see test/next/DevFee.test.js): the
@@ -133,14 +125,10 @@ describe("COV2 bounty-staking: immutable fee recipient + reduce-only rate -> bou
   });
 
   // ----------------------------------------------------------------------
-  // (3) SUBSYSTEM TIE-IN: the bounty win-credit skim follows the deploy-set
-  //     rate and routes to the IMMUTABLE recipient. With the platform fee
-  //     deployed at 1000 bps (10%), a sole correct staker's bounty
-  //     fee == pot * bps/2 / 10000 == pot * 5% and is credited to the
-  //     immutable PLATFORM_FEE_RECIPIENT. The recipient is not a
-  //     signer, so we assert the view-side accrual (unclaimedBounty) rather
-  //     than having it claim. Conservation still holds: predictor + fee
-  //     == dripped pot.
+  // (3) SUBSYSTEM TIE-IN: the bounty win-credit pays no fee. The skim that
+  //     followed rewards' rate (pot * bps/2 / 10000, to its recipient) is
+  //     gone, so whatever bps the fixture is asked for, a sole correct staker
+  //     takes the whole dripped pot. Conservation: predictor == dripped pot.
   // ----------------------------------------------------------------------
   it("bounty win-credit skims no platform fee; sole correct staker gets the full dripped pot", async function () {
     // platform fee moved to immutable token (see test/next/DevFee.test.js): the
@@ -169,8 +157,8 @@ describe("COV2 bounty-staking: immutable fee recipient + reduce-only rate -> bou
     await bounties.connect(funder).fundBounty(streamId, usdAddr, POT, RATE);
 
     // platform fee moved to immutable token (see test/next/DevFee.test.js):
-    // rewards.feeSlot() is now inert (0,0) and rewards.PLATFORM_FEE_RECIPIENT is
-    // gone — the bounty payout no longer skims any protocol fee.
+    // rewards.feeSlot() and rewards.PLATFORM_FEE_RECIPIENT are both gone, and
+    // the bounty payout no longer skims any protocol fee.
 
     await stakeFor(bounties, alice, usd, ethers.parseEther("100"));
 

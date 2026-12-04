@@ -91,7 +91,7 @@ cat <<EOF
   it is the token governor AND the rewards admin, so the role-gated
   "governor" and "admin" tabs only appear for it.
 
-  "+1 round" in the header advances the chain a full round (12h).
+  "+1 round" in the header advances the chain a full round.
 
   stop:  pkill -f 'hardhat node'; pkill -f '$ROOT/satori-ui/node_modules/react-scripts/scripts/start.js'
 EOF

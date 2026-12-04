@@ -9,29 +9,23 @@
  * This round targets the remaining gap surface that is now reachable ONLY in
  * light of the post-audit CONTRACT CHANGE to the platform-fee recipient:
  *
- *   - The fee recipient is IMMUTABLE. It is a constructor-set `immutable`
- *     (`PLATFORM_FEE_RECIPIENT`, non-zero) baked into the bytecode at deploy —
- *     NO post-deploy setter. Neither `setPlatformFeeRecipient` nor the old
- *     one-shot `wireFeeRecipient` exist anymore. The admin can ONLY (a) REDUCE
- *     the fee bps (reduce-only) and (b) transfer the admin role. It can NEVER
- *     redirect the fee.
+ *   - The fee recipient is IMMUTABLE. It is the TOKEN's constructor-set
+ *     `immutable` (`PLATFORM_FEE_RECIPIENT`, non-zero), with NO post-deploy
+ *     setter. Neither `setPlatformFeeRecipient` nor the old one-shot
+ *     `wireFeeRecipient` exist anymore. The rewards admin can transfer its own
+ *     role; it has no dial on the fee and can NEVER redirect it.
  *
- *   - `creditBountyForWin` reads `feeSlot()` ONCE PER CALL (SatoriBounties.sol
- *     line 405), so the fee rate charged to a winner is whatever the slot
- *     holds AT THAT WINNER'S SETTLEMENT. Two winners of the SAME round can
- *     therefore be charged DIFFERENT fee rates if the admin reduces the bps
- *     between their two settlements. This is the low-priority "changing bps
- *     mid-round between drip and credits" gap from _raw_review.json, re-scoped
- *     to the current code. We pin it as INTENDED behavior (read-per-call,
- *     reduce-only, recipient fixed) and verify conservation still holds across
- *     the rate change.
+ *   - The bounty-token PAYOUT fee is gone (SatoriBounties.sol: "No payout fee"
+ *     over `_accrueBountyForWinToken`), and with it the low-priority "changing
+ *     bps mid-round between drip and credits" gap from _raw_review.json: no fee
+ *     rate is read at a winner's settlement. We pin that a sole winner takes the
+ *     FULL pot and the fixed recipient receives no bounty tokens.
  *
  *   - The companion "feeSlot.recipient == address(0)" half of that gap is now
- *     UNREACHABLE by construction (the recipient is the non-zero
- *     constructor-set immutable), so we instead assert the IMMUTABILITY
- *     guarantee directly:
- *     the recipient is a bytecode constant with no setter, and bounty fees keep
- *     landing in the one fixed recipient.
+ *     UNREACHABLE by construction (rewards has no feeSlot, and the token's
+ *     recipient is the non-zero constructor-set immutable), so we instead
+ *     assert the IMMUTABILITY guarantee directly: the recipient has no setter,
+ *     and it receives no bounty tokens, since no payout pays a fee.
  *
  * Already-CONFIRMED findings (have repros) are NOT re-tested here:
  *   - adv_11_bounties.test.js      (unstake-before-score strands the share / HIGH)
@@ -121,15 +115,15 @@ describe("ADV-COV2 bounties (immutable fee recipient + per-call fee read)", func
 
   // ------------------------------------------------------------------
   // CONTRACT CHANGE assertion: the fee recipient is IMMUTABLE.
-  //   - The recipient is a constructor-set `immutable`
-  //     (`PLATFORM_FEE_RECIPIENT`, non-zero). It has NO post-deploy setter —
+  //   - The recipient is the token's constructor-set `immutable`
+  //     (`PLATFORM_FEE_RECIPIENT`, non-zero). It has NO post-deploy setter:
   //     `setPlatformFeeRecipient` and the old one-shot `wireFeeRecipient` no
   //     longer exist on the ABI.
-  //   - bounty fees keep accruing to that one fixed constant recipient; the
-  //     admin can transfer the admin role but the NEW admin still cannot
-  //     redirect where the fee lands (there is simply no on-chain path).
+  //   - no bounty payout pays it a fee; the admin can transfer the admin
+  //     role but the NEW admin still cannot redirect where the token's fee
+  //     lands (there is simply no on-chain path).
   // ------------------------------------------------------------------
-  it("[med] fee recipient is immutable: no re-point path; bounty fees always land in the fixed recipient", async function () {
+  it("[med] fee recipient is immutable: no re-point path; a bounty payout pays it no fee", async function () {
     // platform fee moved to immutable token (see test/next/DevFee.test.js): the
     // recipient is now SatoriToken.PLATFORM_FEE_RECIPIENT (a constructor-set
     // immutable), not a rewards getter. The split fixture points it at the owner

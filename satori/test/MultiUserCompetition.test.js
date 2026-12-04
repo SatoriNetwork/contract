@@ -378,9 +378,9 @@ describe("Phase 1: Multi-User Competition Tests", function () {
       // unaffected by every action in this test. Vote delegation has since been
       // removed outright (burnt weight cannot be delegated: it belongs to the
       // game, not to a holder). Eve's undelegation lives in the PREDICTION
-      // delegate slot, where self-delegation is normalized to
-      // address(0) (docs/narratives/A_prediction_delegation.md:44) — assert that,
-      // plus the fact that Alice no longer carries Eve's delegated power.
+      // delegate slot, where self-delegation is normalized to address(0)
+      // (docs/narratives/A_prediction_delegation.md "The delegation entry point"):
+      // assert that, plus the fact that Alice no longer carries Eve's delegated power.
       console.log("Checking delegation...");
       const eveDelegation = await rewards.predictionDelegateInfo(users.eve.address);
       expect(eveDelegation.delegate, "Eve's prediction delegation is cleared").to.equal(ethers.ZeroAddress);

@@ -5,9 +5,9 @@
  *   "Predictor stake (live di.power) and reward-split denominator (deferred
  *    _delegatePowerForRate) diverge on same-round token receipts to a
  *    delegator, inflating the predictor's pool slice and own-share."
- *   SatoriRewards.sol:getPredictionPower (1838-1854) vs
- *   _scorePredictionCommit (snapshot delInfo.delegatedPower = _delegatePowerForRate, line 882)
- *   and _splitReward (denominator = ownPower + delegatedPower, lines 1224-1228).
+ *   SatoriRewards.sol: getPredictionPower vs
+ *   _scorePredictionCommit (snapshot delInfo.delegatedPower = _delegatePowerForRate)
+ *   and _splitReward (denominator = ownPower + delegatedPower).
  *
  * INTENT (docs/narratives/A_prediction_delegation.md, items 2 & "split"):
  *   delegatedPredictionPower[delegate] is ONE quantity that is BOTH (a) the
@@ -127,11 +127,12 @@ async function runScenario(mode) { // 'activated' | 'sameRound' | 'none'
     // ----- Predict round R -----
     if (mode === 'sameRound') {
         // A's +90 arrives in round R, before P predicts. di.power[P] jumps
-        // immediately, but per A_prediction_delegation.md:174 a mid-round
-        // increase "doesn't flow until round R+1" — so it MUST NOT affect P's
-        // round-R prediction (the fix makes the weight read the deferred pool,
-        // matching the deferred split). Pre-fix, the live di.power inflated P's
-        // slice while the deferred _delegatePowerForRate divided it.
+        // immediately, but per A_prediction_delegation.md "Delegation periods"
+        // a mid-round increase "doesn't flow until round R+1", so it MUST NOT
+        // affect P's round-R prediction (the fix makes the weight read the
+        // deferred pool, matching the deferred split). Pre-fix, the live
+        // di.power inflated P's slice while the deferred _delegatePowerForRate
+        // divided it.
         await satori.transfer(carol.address, ethers.parseEther("90"));
     }
     // mode === 'none': A never receives the +90 — the round-R baseline.
@@ -160,8 +161,8 @@ describe("ADV-6 prediction-delegation: live power vs split denominator divergenc
     this.timeout(120000);
 
     it("a same-round receipt to a delegator does NOT affect the predictor's round-R reward (deferral; weight==split)", async function () {
-        // Per A_prediction_delegation.md:174 ("a new effective balance takes
-        // effect the round AFTER the change; mid-round increase doesn't flow
+        // Per A_prediction_delegation.md "Delegation periods" ("An increase takes
+        // effect the round AFTER the change ... a mid-round increase doesn't flow
         // until round R+1"), a same-round receipt must be a NO-OP for round R.
         // So P's own retained reward must equal the no-receipt baseline.
         //

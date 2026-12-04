@@ -30,8 +30,8 @@
  *   - SatoriVoting/Registry/Games/Rewards/Bounties: setSatoriCore is a
  *     one-shot, deployer-gated, non-zero-address wiring call; all mutating
  *     entry points are gated by onlyCore.
- *   - Satori._update (line 2011-2018): syncs run iff either side
- *     hasParticipated; they must never be skipped when they would have
+ *   - SatoriToken._update: the transfer hook's sync runs iff either side
+ *     hasParticipated; it must never be skipped when it would have
  *     mutated child state, and must never run when neither side participates.
  */
 

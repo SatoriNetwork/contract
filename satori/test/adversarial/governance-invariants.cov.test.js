@@ -93,9 +93,12 @@ describe("ADV COV governance-invariants", function () {
 
   // =========================================================================
   // GAP (high): cumulative mint cap held TIGHTLY across many rounds with every
-  // emission path live (senior dev fee, predictor pools, referral splits). The
-  // existing assertion (MultiRoundDeep:531) uses a loose budget*(rounds+2)
-  // bound. The narrative (A_governance.md:99) pins the tight law:
+  // emission path live (senior dev fee, predictor pools, referral splits).
+  // MultiRoundDeep's "daily reward budget" assertion used a loose
+  // budget*(rounds+2) bound when this gap was found. The narrative
+  // (A_governance.md "What's NOT mutable post-deploy") pins the tight law,
+  // generalAccrued + devFeeAccrued <= ROUND_REWARD_BUDGET × roundsElapsed, and
+  // only what was accrued is minted:
   //   totalRewardsMinted <= ROUND_REWARD_BUDGET × (curRound - deployRound + 1).
   // =========================================================================
   it("totalRewardsMinted never exceeds ROUND_REWARD_BUDGET × roundsElapsed across many rounds with all emission paths live", async function () {

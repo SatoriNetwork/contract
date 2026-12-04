@@ -127,8 +127,9 @@ describe("A1 — bounty pays out when gameId != streamId", function () {
   // ISatoriBounties.creditAdapterBounty(user, gameId, round, userScore,
   // bountyTotal) against the predict-time snapshotAdapterStake, i.e. adapter
   // games pay a SEPARATE, stake-weighted bounty rail — exactly what
-  // docs/narratives/A_bounties.md:41 documents ("Adapter games (gameTypeId != 0)
-  // pay a DIFFERENT bounty ... share = pot × bountyNum / bountyTotal").
+  // docs/narratives/A_bounties.md "The idea" documents ("Adapter games
+  // (gameTypeId != 0) pay a DIFFERENT bounty ... share = pot × bountyNum /
+  // bountyTotal").
   // The body passes unmodified against the current contracts.
   it("a non-default game (gameId != streamId) carries its own bounty and pays its predictors", async function () {
     // Bounty funded on the GAME (gameId != streamId), the unit a funder

@@ -24,7 +24,7 @@ function shortAddress(addr: string): string {
   return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 }
 
-export function DelegationTab() {
+export function DelegationTab({ lockFree }: { lockFree: boolean }) {
   const { contracts } = useContracts();
   const { address } = useWallet();
   const { sendOrRelay } = useGasless();
@@ -279,7 +279,7 @@ export function DelegationTab() {
 
       <Collapsible title="How it works:">
         <ul className="space-y-1 text-sm text-blue-800 dark:text-blue-300">
-          <li>&#8226; <strong>Prediction Power</strong>: your tokens stay in your wallet but lock while delegated. The delegate predicts using your power, and the reward on your share of their power is split with them: the predictor keeps their fee (<strong>10%</strong> unless they set another) and the rest is shared among everyone delegating to them in proportion to the tokens each delegated. One-day lock after revoking. Only your token <em>balance</em> is delegated. Any <strong>unclaimed rewards</strong> stay with you, so claim them first if you want them counted toward your delegate&apos;s power.</li>
+          <li>&#8226; <strong>Prediction Power</strong>: your tokens stay in your wallet{lockFree ? '' : ' but lock while delegated'}. The delegate predicts using your power, and the reward on your share of their power is split with them: the predictor keeps their fee (<strong>10%</strong> unless they set another) and the rest is shared among everyone delegating to them in proportion to the tokens each delegated. {lockFree ? 'After revoking, you can predict again from the next round.' : 'One-day lock after revoking.'} Only your token <em>balance</em> is delegated. Any <strong>unclaimed rewards</strong> stay with you, so claim them first if you want them counted toward your delegate&apos;s power.</li>
           <li>&#8226; <strong>Claim</strong>: pure authorization, the delegate can trigger your claim and pick the recipient. No token lock. They can't predict or vote on your behalf.</li>
           <li>&#8226; All three are independent, delegating one doesn't affect the others. None of these are related to the bounty-token stakes on the Bounty Staking tab, which lock ERC-20s for predict-time boost.</li>
         </ul>

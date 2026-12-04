@@ -14,14 +14,18 @@
  * per the harness rules we cover the most valuable remaining edges:
  *
  *   - referral_self_optout_large_gross_via_claimFor (gap: "Self-pointer opt-out
- *     emits NO ReferralPaid AND mints zero even when gross is large", not yet
- *     combined with multi-round large gross or the claimFor delegate path).
+ *     emits NO ReferralPaid AND mints zero even when gross is large"). A
+ *     self-pointer is no opt-out since: setReferral rejects it and every
+ *     earner pays the 5% at credit. The case here is the UNREFERRED earner on
+ *     the claimFor delegate path: the claim mints the net bucket whole to the
+ *     recipient and emits no ReferralPaid.
  *   - referral_empty_claim_no_side_effects (gap: "Empty claim (gross==0) with a
  *     referral set: no ReferralPaid, no mint, RewardsClaimed(...,0,...) still
  *     emits").
- *   - self-pointer opt-out LOCKS the slot (setReferral(self) then setReferral
- *     (other) reverts AlreadySet) — pins that the opt-out is irreversible, the
- *     only guard against a later self-mint-loop re-point.
+ *   - a self-pointer does NOT lock the slot: setReferral(self) reverts
+ *     InvalidReferral and leaves it empty, so a real referral can still be set
+ *     after (the gap asked that the opt-out be irreversible, when a
+ *     self-pointer was one).
  *
  * CONTRACT NOTE (post-audit change): the platform fee moved OFF SatoriRewards
  * entirely — it is now the immutable SatoriToken's senior dev fee, with its
@@ -145,9 +149,10 @@ describe("Referral — adversarial coverage (round 2)", function () {
   }
 
   // ---------------------------------------------------------------------------
-  // Self-pointer opt-out: large multi-round gross, claimed via the claimFor
-  // delegate path. ref==owner must produce NO ReferralPaid, mint zero to any
-  // third party, and route the FULL gross to the recipient.
+  // Unreferred earner (the self-pointer opt-out is gone), claimed via the
+  // claimFor delegate path. The 5% went to marketing at credit, so the claim
+  // must produce NO ReferralPaid, mint zero to any third party, and route the
+  // FULL net bucket to the recipient.
   // ---------------------------------------------------------------------------
   describe("unreferred earner via claimFor: claim mints the full net, no skim at claim", function () {
     it("claimFor mints the whole (already-net) bucket to the recipient; no ReferralPaid at claim", async function () {

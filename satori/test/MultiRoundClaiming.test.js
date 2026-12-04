@@ -189,11 +189,12 @@ describe("Multi-Round Claiming Tests", function () {
     // inside `try { ... } catch (error) { console.log("Second claim reverted
     // (expected)"); }`. The catch swallowed EVERY throw, chai's AssertionError
     // included, so a second claim that re-minted (the exact double-spend
-    // A_claim_delegation.md:29/45 forbids — "unclaimedRewards is zeroed before
-    // any mint") logged a line and left the test green. The catch also encoded
-    // a revert as acceptable, which A_rewards.md:132 rules out: "A claim with
-    // totalRewards == 0 is a silent no-op (still fires RewardsClaimed with
-    // totalAmount = 0)". Both halves are now asserted directly, outside any try.
+    // A_claim_delegation.md "The idea" forbids: "unclaimedRewards is debited
+    // before any mint") logged a line and left the test green. The catch also
+    // encoded a revert as acceptable, which A_rewards.md "The claim path" rules
+    // out: "A claim with totalRewards == 0 is a silent no-op (still fires
+    // RewardsClaimed with totalAmount = 0)". Both halves are now asserted
+    // directly, outside any try.
     console.log(`\n=== ATTEMPTING SECOND CLAIM ===`);
     const balanceBeforeSecond = await satori.balanceOf(user1.address);
     const mintedBeforeSecond = await satori.totalRewardsMinted();
@@ -214,7 +215,7 @@ describe("Multi-Round Claiming Tests", function () {
     );
 
     // …and it still emitted RewardsClaimed with totalAmount == 0 (silent no-op,
-    // not a revert), per A_rewards.md:132.
+    // not a revert), per A_rewards.md "The claim path".
     const secondClaimEvents = receipt2.logs
       .map((log) => { try { return rewards.interface.parseLog(log); } catch { return null; } })
       .filter((p) => p && p.name === "RewardsClaimed");
@@ -294,8 +295,9 @@ describe("Multi-Round Claiming Tests", function () {
     expect(totalUnclaimedBefore).to.equal(unclaimedDirect);
     expect(totalUnclaimedBefore).to.be.gt(0n);
 
-    // Batch claim mints exactly the unclaimed-rewards balance to the user
-    // (no referral → no 1% cut).
+    // Batch claim mints exactly the unclaimed-rewards balance to the user:
+    // the 5% cut left the bucket as each reward was credited (to the marketing
+    // recipient, user1 having set no referral), and a claim takes none.
     const balanceBefore = await satori.balanceOf(user1.address);
     await satori.connect(user1).claim();
     const balanceAfter = await satori.balanceOf(user1.address);

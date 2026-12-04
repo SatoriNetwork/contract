@@ -18,27 +18,28 @@
  * assertions below target the CURRENT contract's DOCUMENTED intent and are
  * expected GREEN.
  *
- *  D. Referral pointer is SET-ONCE / immutable, and the self-pointer is a
- *     documented OPT-OUT (SatoriRewards.sol, 1312-1321):
+ *  D. Referral pointer is SET-ONCE / immutable, and never the earner itself
+ *     (SatoriRewards.setReferral):
  *       - setReferral(0) reverts InvalidReferral; second setReferral reverts
  *         AlreadySet (even re-setting the same value, even after a claim).
- *       - referral == self locks the slot AND, at claim, pays NO cut and emits
- *         NO ReferralPaid; recipient is minted the full gross.
+ *       - setReferral(self) reverts InvalidReferral too; an unreferred earner's
+ *         claim mints its full net bucket and emits NO ReferralPaid.
  *
- *  E. Referral cut rounds DOWN and the gross/100 == 0 micro-claim emits no
- *     ReferralPaid and routes nothing to the referral (SatoriRewards.sol-
- *     1321: `refCut = gross/100; if (refCut > 0) {... mint + emit ...}`).
+ *  E. An empty bucket: the claim mints nothing and emits no ReferralPaid, a
+ *     referral set or not. The cut is taken where a reward is credited
+ *     (SatoriRewards._creditReward: `cut = amount * REFERRAL_BPS / 10000`,
+ *     paid `if (cut > 0)`), never at a claim.
  *
  *  F. IMMUTABLE platform-fee recipient (CONTRACT CHANGE since the audit). The
- *     fee destination is the hard-coded `PLATFORM_FEE_RECIPIENT` constant baked
- *     into the bytecode — NO constructor arg, NO setter; no one (including the
- *     admin) can ever redirect the fee. The admin can only REDUCE the rate
- *     / transfer the admin role. Pin:
+ *     fee left rewards for the token: its destination is the token's
+ *     `PLATFORM_FEE_RECIPIENT`, a constructor-set immutable with NO setter, so
+ *     no one (including the rewards admin) can ever redirect it. Pin, on
+ *     rewards:
  *       - there is NO setPlatformFeeRecipient and NO wireFeeRecipient on the ABI;
- *       - `PLATFORM_FEE_RECIPIENT()` is the constructor-set immutable
- *         recipient (non-zero) — the recipient can never move;
- *       - a permissionless accrueProtocolFee still credits that same
- *         immutable constant recipient regardless of caller.
+ *       - no platform-fee recipient and no `feeSlot()` are left there;
+ *       - `owner()` is address(0), apart from the admin role.
+ *     The accrual that credited the recipient whoever called it is the
+ *     token's now (test/next/DevFee.test.js).
  */
 
 const { expect } = require("chai");
@@ -87,9 +88,9 @@ function makeEarn(getCtx) {
 }
 
 // ===========================================================================
-// D. Referral is set-once/immutable; self-pointer is a documented opt-out.
+// D. Referral is set-once/immutable; a self-pointer is rejected, so none opts out.
 // ===========================================================================
-describe("claim-rewards.cov2 D: referral set-once immutability + self-opt-out", function () {
+describe("claim-rewards.cov2 D: referral set-once immutability, self-referral rejected", function () {
   this.timeout(120000);
 
   let satori, rewards, registry, lens;
@@ -150,7 +151,7 @@ describe("claim-rewards.cov2 D: referral set-once immutability + self-opt-out", 
       rewards.connect(alice).setReferral(alice.address)
     ).to.be.revertedWithCustomError(rewards, "InvalidReferral");
 
-    // Unreferred: the 1% was skimmed to marketing at credit time, so alice's
+    // Unreferred: the 5% was skimmed to marketing at credit time, so alice's
     // claimable bucket is already NET.
     await earn();
     const net = (await lens.getTotalClaimableRewards(alice.address))[0];
@@ -173,9 +174,9 @@ describe("claim-rewards.cov2 D: referral set-once immutability + self-opt-out", 
 });
 
 // ===========================================================================
-// E. Sub-100-wei gross: refCut rounds to 0, no mint, no ReferralPaid.
+// E. An empty bucket: the claim mints nothing and emits no ReferralPaid.
 // ===========================================================================
-describe("claim-rewards.cov2 E: tiny gross => refCut floors to 0, no ReferralPaid, recipient gets all", function () {
+describe("claim-rewards.cov2 E: empty bucket => nothing minted, no ReferralPaid, even with a referral set", function () {
   this.timeout(120000);
 
   let satori, rewards, lens;
@@ -188,12 +189,11 @@ describe("claim-rewards.cov2 E: tiny gross => refCut floors to 0, no ReferralPai
     await satori.transfer(alice.address, ethers.parseEther("10"));
   });
 
-  it("a zero/sub-100 gross pays the referral nothing and mints nothing, even with a referral set", async function () {
-    // refCut = gross / 100, and BOTH the mint and the ReferralPaid emit are
-    // guarded by `refCut > 0` (and the whole block by `totalRewards > 0`). A
-    // gross of 0 (the only sub-100 gross reachable without crediting an
-    // arbitrary bucket) must therefore route nothing and emit nothing — the
-    // boundary the contract's floor-division relies on.
+  it("a zero bucket pays the referral nothing and mints nothing, even with a referral set", async function () {
+    // The cut is taken where a reward is credited (`_creditReward`: `amount *
+    // REFERRAL_BPS / 10000`, paid `if (cut > 0)`), never at a claim, and
+    // `_claimFor` mints only where `totalRewards > 0`. A bucket of 0 with a
+    // referral set must therefore mint nothing and emit no ReferralPaid.
     await rewards.connect(alice).setReferral(refAddr.address);
 
     const grossBefore = (await lens.getTotalClaimableRewards(alice.address))[0];
@@ -202,8 +202,8 @@ describe("claim-rewards.cov2 E: tiny gross => refCut floors to 0, no ReferralPai
     const refBefore = await satori.balanceOf(refAddr.address);
     const aliceBefore = await satori.balanceOf(alice.address);
 
-    // Zero-gross claim: the `totalRewards > 0` guard short-circuits the whole
-    // referral block — no mint to anyone, no ReferralPaid.
+    // Zero-bucket claim: `_claimFor` mints only where `totalRewards > 0`, and
+    // no claim pays a referral: no mint to anyone, no ReferralPaid.
     await expect(satori.connect(alice)["claim()"]())
       .to.not.emit(rewards, "ReferralPaid");
 
@@ -236,7 +236,7 @@ describe("claim-rewards.cov2 F: platform-fee recipient is immutable", function (
     )).to.equal(false);
   });
 
-  it("rewards carries no platform-fee recipient; feeSlot exposes no recipient", async function () {
+  it("rewards carries no platform-fee recipient and no feeSlot", async function () {
     // platform fee moved to immutable token (see test/next/DevFee.test.js): the
     // fee destination is now the token's immutable PLATFORM_FEE_RECIPIENT; rewards
     // no longer exposes it.

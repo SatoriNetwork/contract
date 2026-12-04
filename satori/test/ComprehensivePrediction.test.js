@@ -289,14 +289,15 @@ describe("Comprehensive Prediction Scenarios", function () {
       // one aggregate bucket, no stream dimension — so the two reads are
       // bit-identical and the second assertion was a verbatim copy of the first
       // (a leftover from the pre-v5 two-arg `unclaimedRewards(user, round)`
-      // accessor). Worse, the bucket carries the UNCONDITIONAL 0.44/round
+      // accessor). Worse, the bucket then carried the UNCONDITIONAL 0.44/round
       // first-predictor liveness bonus, so `> 0` held even with BOTH predictions
       // wrong, or with the stream-2 prediction never made at all.
       //
-      // "Independently" means each (game, round, direction) pool pays on its own
-      // (A_scoring.md:126-132). Settle the two games ONE AT A TIME and assert each
-      // game's OWN credit delta. settlePrediction credits only the score (the
-      // bonus is credited on predict), so these deltas have no floor to hide in.
+      // "Independently" means each (game, round) pool pays on its own
+      // (A_scoring.md "Weight & reward math"). Settle the two games ONE AT A TIME
+      // and assert each game's OWN credit delta. settlePrediction credits only
+      // the score (no bonus is credited on predict any more), so these deltas
+      // have no floor to hide in.
       const beforeSettle = await rewards.unclaimedRewards(user1.address);
       await satori.settlePrediction(user1.address, btc);
       const afterStream1 = await rewards.unclaimedRewards(user1.address);

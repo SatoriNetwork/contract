@@ -8,9 +8,10 @@
 // This file targets the REMAINING med-priority edges not yet exercised, plus
 // the IMMUTABLE platform-fee-recipient contract change (post-audit):
 //
-//  - Owner's referral SELF-pointer is an opt-out on the DELEGATED path:
-//    refCut skipped entirely, no ReferralPaid, recipient gets the full gross.
-//    (Round 1 only tested a real third-party referrer.)
+//  - An UNREFERRED owner on the DELEGATED path: the 5% went to the marketing
+//    recipient at credit, so the delegate's claim mints the net bucket whole
+//    and emits no ReferralPaid. A self-pointer is no opt-out: setReferral
+//    rejects it. (Round 1 only tested a real third-party referrer.)
 //  - Re-pointing the claim delegate is immediate with NO cooldown: a stale
 //    (previous) delegate's claimFor reverts Unauthorized, the new delegate's
 //    claimFor succeeds in the SAME round. (Round 1 tested revoke-to-self; this
@@ -21,11 +22,11 @@
 //  - delegateClaimAbility(self) when NO delegate was ever set is a harmless
 //    no-op that leaves the owner able to self-claim (idempotent revoke).
 //  - IMMUTABLE fee recipient (current code): PLATFORM_FEE_RECIPIENT is a
-//    constructor-set immutable baked in at deploy (non-zero) — the
-//    recipient is fixed once and unchangeable thereafter. There is NO
-//    setter and NO wire path: setPlatformFeeRecipient does not exist, the
-//    feeSlot() getter exposes only (bps, lastAccrualRound), and admin can
-//    only REDUCE the rate / transfer admin — it canNOT redirect the fee.
+//    constructor-set immutable of the TOKEN (non-zero), fixed once and
+//    unchangeable thereafter. Rewards carries no platform-fee recipient, NO
+//    setter and NO wire path: setPlatformFeeRecipient and feeSlot() do not
+//    exist, and the rewards admin has no dial on the fee, a constant of the
+//    token (`devFeeBps`): it canNOT redirect or resize it.
 //
 // All assertions reflect the DOCUMENTED intent. Where the code disagrees with
 // intent the case is relocated to adversarial-findings/ as a kept failing repro.
@@ -42,7 +43,8 @@ async function advanceOneDay() { await time.increase(86400); }
 
 // Build claimable SATORI rewards for `who` on `stream` by predicting a correct
 // UP move and letting the round score. Leaves a non-zero unclaimedRewards[who]
-// with no prediction delegation, so unclaimedRewards is the exact gross.
+// with no prediction delegation, so the bucket (net of the 5% cut, taken at
+// that score) is exactly what a claim mints. The tests below call it `gross`.
 async function buildRewards(satori, registry, who, stream) {
   await registry.setValue(stream, 100);
   await satori.connect(who).predictMultipleWithPayloads([{ gameId: stream, payload: pack1(UP) }]);
@@ -96,14 +98,14 @@ describe("[adv-cov2] claim-delegation", function () {
   });
 
   // -------------------------------------------------------------------------
-  // MED: an unreferred earner's bucket is already NET (the 1% was skimmed to
+  // MED: an unreferred earner's bucket is already NET (the 5% was skimmed to
   //      marketing at credit time), so the delegated claim mints it whole with
   //      no further cut and no ReferralPaid at claim. (There is no self-referral
-  //      opt-out anymore — everyone pays the 1%, at credit time.)
+  //      opt-out anymore — everyone pays the 5%, at credit time.)
   // -------------------------------------------------------------------------
   describe("unreferred earner, delegated claim path", function () {
     it("delegate claim mints the full (already-net) bucket, no ReferralPaid at claim", async function () {
-      // alice sets NO referral; her 1% already went to marketing at settle, so
+      // alice sets NO referral; her 5% already went to marketing at settle, so
       // unclaimedRewards[alice] is net. The delegated claim takes nothing more.
       await buildRewards(satori, registry, alice, stream1);
       await satori.connect(alice).delegateClaimAbility(bob.address);
@@ -122,7 +124,7 @@ describe("[adv-cov2] claim-delegation", function () {
         .withArgs(alice.address, carol.address, gross, round);
       await expect(tx).to.not.emit(rewards, "ReferralPaid");
 
-      // Recipient received the FULL net bucket (no 1% AT CLAIM — already skimmed).
+      // Recipient received the FULL net bucket (no 5% AT CLAIM — already skimmed).
       expect((await satori.balanceOf(carol.address)) - carolBefore).to.equal(gross);
       // Only alice's net bucket is minted here; the marketing cut sits unclaimed.
       expect((await satori.totalSupply()) - supplyBefore).to.equal(gross);

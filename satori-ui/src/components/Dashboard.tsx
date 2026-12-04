@@ -69,7 +69,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
   const [claimRecipient, setClaimRecipient] = useState('');
   const [showClaimTo, setShowClaimTo] = useState(false);
   const deploymentRound = useDeploymentRound()
-  const farming = useFarmingThreshold();
+  const farming = useFarmingThreshold(data);
 
   const claimableNum = parseFloat(data.claimable);
   // Match the transfer-gate semantics on the contract: lockedUntil = N means
@@ -154,6 +154,9 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
                 The weight your predictions carry: your own SATORI balance plus any prediction power
                 delegated to you, minus any you&apos;ve delegated away. More power means a bigger share of
                 each round&apos;s rewards.
+                {data.lockFree && !data.hasParticipated && (
+                  <>{' '}Your balance counts from the round after your first prediction.</>
+                )}
                 {(() => {
                   const f = streakThresholdFigures(farming.threshold, farming.power);
                   if (!f) return null;
@@ -433,19 +436,21 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
             {data.hasPredictedToday ? 'Yes' : 'No'}
           </span>
         </div>
-        <div className="flex justify-between mt-1">
-          <span className="flex items-center gap-1.5">
-            Lock status
-            <InfoTip>
-              While your tokens are locked they can&apos;t be transferred. (Vote delegation has its own separate lock.) Tokens lock
-              for a short window after revoking a prediction delegation, and stay locked the whole time
-              they&apos;re delegated. &quot;Unlocked&quot; means everything is free to move.
-            </InfoTip>
-          </span>
-          <span className={isLocked ? 'text-amber-400' : 'text-green-400'} data-testid="dash-lock">
-            {lockValue}{lockSub ? ` · ${lockSub}` : ''}
-          </span>
-        </div>
+        {!data.lockFree && (
+          <div className="flex justify-between mt-1">
+            <span className="flex items-center gap-1.5">
+              Lock status
+              <InfoTip>
+                While your tokens are locked they can&apos;t be transferred. (Vote delegation has its own separate lock.) Tokens lock
+                for a short window after revoking a prediction delegation, and stay locked the whole time
+                they&apos;re delegated. &quot;Unlocked&quot; means everything is free to move.
+              </InfoTip>
+            </span>
+            <span className={isLocked ? 'text-amber-400' : 'text-green-400'} data-testid="dash-lock">
+              {lockValue}{lockSub ? ` · ${lockSub}` : ''}
+            </span>
+          </div>
+        )}
       </div>
 
     </div>

@@ -1,8 +1,9 @@
 // Adversarial COVERAGE for the claim-delegation subsystem.
 //
 // Targets the high/med-priority coverage gaps from the raw review:
-//  - claimFor must honor the OWNER's referral (not delegate's / recipient's),
-//    refCut == totalRewards/100, minted to owner's referrer, ReferralPaid(owner,..)
+//  - the delegated path honors the OWNER's referral (not delegate's / recipient's):
+//    5% of the credit goes to the owner's referrer's bucket at score, with
+//    ReferralPaid(owner,..) then; claimFor mints the net bucket and emits none
 //  - claimFor recipient==address(0) reverts BadInput
 //  - claimFor for zero-unclaimed owner is a clean no-op (RewardsClaimed(.,.,0,.),
 //    no mint, no spurious ReferralPaid)
@@ -28,12 +29,12 @@ async function advanceOneDay() { await time.increase(86400); }
 // unclaimedRewards[who] with no prediction delegation involved, so
 // _accrueDelegatorRewards is a no-op.
 //
-// Eager-credit model: the 1% referral skim is taken at SCORE (credit) time,
+// Eager-credit model: the 5% referral skim is taken at SCORE (credit) time,
 // not at claim. The scoring of the correct prediction is triggered by the
 // final `predictMultipleWithPayloads` below, so that tx is the one that emits
 // `ReferralPaid` and lands the cut in the destination's UNCLAIMED bucket. It
 // is returned so referral-mechanic tests can assert on the credit-time event.
-// After this runs `unclaimedRewards[who]` is already NET of the 1% skim.
+// After this runs `unclaimedRewards[who]` is already NET of the 5% skim.
 async function buildRewards(satori, registry, who, stream) {
   await registry.setValue(stream, 100);
   await satori.connect(who).predictMultipleWithPayloads([{ gameId: stream, payload: pack1(UP) }]);
@@ -138,7 +139,7 @@ describe("[adv-cov] claim-delegation", function () {
 
       // CONSERVATION — the load-bearing property of _creditReward: the skim is a
       // redistribution WITHIN one credit event, never an inflation
-      // (docs/narratives/A_rewards.md:139). The old line here was
+      // (docs/narratives/A_rewards.md "The referral cut"). The old line here was
       // `expect(net + expectedCut).to.equal(gross)` where `gross` had been DEFINED
       // as `net + expectedCut` twenty lines earlier — x == x, which stayed green
       // even for a `_creditReward` that credited the earner the FULL amount and
@@ -177,7 +178,7 @@ describe("[adv-cov] claim-delegation", function () {
         .to.emit(rewards, "RewardsClaimed")
         .withArgs(alice.address, carol.address, net, await satori.getCurrentRound());
 
-      // Recipient (carol) got the full net; the 1% already sits in refA's
+      // Recipient (carol) got the full net; the 5% already sits in refA's
       // UNCLAIMED bucket (refA must claim it separately — no mint to its balance
       // on alice's claim). Delegate's referrer got NOTHING, anywhere.
       expect((await satori.balanceOf(carol.address)) - carolBefore).to.equal(net);

@@ -95,7 +95,7 @@ export function useContracts() {
       // is visible in the code rather than in a lookup table somewhere else.
       //
       //   cached.round — Class 2/5: frozen per-round snapshots, per-round
-      //                  ceilings, governance values. One read per 12h,
+      //                  ceilings, governance values. One read per round,
       //                  expiring exactly at the boundary.
       //   cached.live  — Class 4: anything another person can move. 30s, and an
       //                  explicit user refresh bypasses it.

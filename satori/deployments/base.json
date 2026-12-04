@@ -2356,6 +2356,628 @@
         "type": "t_bool",
         "shape": "bool/1"
       }
+    ],
+    "0xbdb2ef2d0530c5e0c92bdbcc57374d25ad8256d7": [
+      {
+        "label": "_initialized",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "_reentrancyGuard",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "token",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_contract(IEngineToken)",
+        "shape": "contract IEngineToken/20"
+      },
+      {
+        "label": "hub",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_contract(IEngineGateway)",
+        "shape": "contract IEngineGateway/20"
+      },
+      {
+        "label": "satoriVoting",
+        "slot": "4",
+        "offset": 0,
+        "type": "t_contract(ISatoriVoting)",
+        "shape": "contract ISatoriVoting/20"
+      },
+      {
+        "label": "satoriRewards",
+        "slot": "5",
+        "offset": 0,
+        "type": "t_contract(ISatoriRewards)",
+        "shape": "contract ISatoriRewards/20"
+      },
+      {
+        "label": "satoriRegistry",
+        "slot": "6",
+        "offset": 0,
+        "type": "t_contract(ISatoriRegistry)",
+        "shape": "contract ISatoriRegistry/20"
+      },
+      {
+        "label": "satoriGames",
+        "slot": "7",
+        "offset": 0,
+        "type": "t_contract(ISatoriGames)",
+        "shape": "contract ISatoriGames/20"
+      },
+      {
+        "label": "satoriBounties",
+        "slot": "8",
+        "offset": 0,
+        "type": "t_contract(ISatoriBounties)",
+        "shape": "contract ISatoriBounties/20"
+      },
+      {
+        "label": "deploymentRound",
+        "slot": "9",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "_roundState",
+        "slot": "10",
+        "offset": 0,
+        "type": "t_mapping(t_uint256,t_struct(RoundState)_storage)",
+        "shape": "mapping(uint256/32=>struct SatoriEngine.RoundState{predictionCount@0.0:uint64/8})"
+      },
+      {
+        "label": "userPredictions",
+        "slot": "11",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>uint256/32))"
+      },
+      {
+        "label": "predictedStreamsCount",
+        "slot": "12",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "_flowBefore",
+        "slot": "13",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_mapping(t_uint256,t_int232)))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>mapping(uint256/32=>int232/29)))"
+      },
+      {
+        "label": "gameStreakState",
+        "slot": "14",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_struct(GameStreakState)_storage)",
+        "shape": "mapping(uint32/4=>struct SatoriEngine.GameStreakState{threshold@0.0:uint16/2,round@0.2:uint40/5})"
+      },
+      {
+        "label": "_dustSignal",
+        "slot": "15",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_int256))",
+        "shape": "mapping(uint32/4=>mapping(uint256/32=>int256/32))"
+      },
+      {
+        "label": "dustFloor",
+        "slot": "16",
+        "offset": 0,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "topGradient",
+        "slot": "16",
+        "offset": 2,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "bottomGradient",
+        "slot": "16",
+        "offset": 4,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "topShift",
+        "slot": "16",
+        "offset": 6,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "dustTarget",
+        "slot": "16",
+        "offset": 8,
+        "type": "t_uint16",
+        "shape": "uint16/2"
+      },
+      {
+        "label": "dustTargetSet",
+        "slot": "16",
+        "offset": 10,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "offchainReporter",
+        "slot": "16",
+        "offset": 11,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "curveOperator",
+        "slot": "17",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "namedCounter",
+        "slot": "18",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_int232)",
+        "shape": "mapping(uint32/4=>int232/29)"
+      },
+      {
+        "label": "_still",
+        "slot": "19",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_struct(Still)_storage)",
+        "shape": "mapping(address/20=>struct SatoriEngine.Still{round@0.0:uint24/3,low@0.3:uint232/29})"
+      },
+      {
+        "label": "_hourWeight",
+        "slot": "20",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "_rightWeight",
+        "slot": "21",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "_keptWin",
+        "slot": "22",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>uint256/32))"
+      }
+    ],
+    "0x89a5ea711e2e34faf2a1a8c499bb98c9c7422632": [
+      {
+        "label": "_status",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "deployer",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "satoriCore",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "satoriVoting",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "satoriRegistry",
+        "slot": "4",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "satoriBounties",
+        "slot": "5",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "satoriEngine",
+        "slot": "6",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "satoriToken",
+        "slot": "7",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "_initialized",
+        "slot": "7",
+        "offset": 20,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "admin",
+        "slot": "8",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "predictorFeeStored",
+        "slot": "9",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint16)",
+        "shape": "mapping(address/20=>uint16/2)"
+      },
+      {
+        "label": "_roundBudget",
+        "slot": "10",
+        "offset": 0,
+        "type": "t_mapping(t_uint256,t_uint256)",
+        "shape": "mapping(uint256/32=>uint256/32)"
+      },
+      {
+        "label": "offchainBudget",
+        "slot": "11",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "totalWeightPacked",
+        "slot": "12",
+        "offset": 0,
+        "type": "t_mapping(t_uint32,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(uint32/4=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "unclaimedRewards",
+        "slot": "13",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)",
+        "shape": "mapping(address/20=>uint256/32)"
+      },
+      {
+        "label": "_unsettledPredictionCount",
+        "slot": "14",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>uint256/32))"
+      },
+      {
+        "label": "predictionDelegateInfo",
+        "slot": "15",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_struct(PredictionDelegate)_storage)",
+        "shape": "mapping(address/20=>struct SatoriRewards.PredictionDelegate{delegate@0.0:address/20,power@0.20:uint96/12})"
+      },
+      {
+        "label": "predictionDelegationInfo",
+        "slot": "16",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_mapping(t_uint256,t_struct(PredictionDelegationInfo)_storage)))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>mapping(uint256/32=>struct SatoriTypes.PredictionDelegationInfo{ownPower@0.0:uint128/16,delegatedPower@0.16:uint128/16})))"
+      },
+      {
+        "label": "_adapterPending",
+        "slot": "17",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_mapping(t_uint256,t_uint8)))",
+        "shape": "mapping(address/20=>mapping(uint32/4=>mapping(uint256/32=>uint8/1)))"
+      },
+      {
+        "label": "_delegationPeriods",
+        "slot": "18",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_array(t_struct(DelegationPeriod)_storage)dyn_storage)",
+        "shape": "mapping(address/20=>struct SatoriRewards.DelegationPeriod[][struct SatoriRewards.DelegationPeriod{delegate@0.0:address/20,startRound@0.20:uint24/3,endRound@0.23:uint24/3,nextClaimRound@0.26:uint24/3,replayCursor@0.29:uint24/3,startBalance@1.0:uint256/32,checkpoints@2.0:struct SatoriRewards.Checkpoint[][struct SatoriRewards.Checkpoint{round@0.0:uint24/3,value@0.3:uint224/28}],openRounds@3.0:struct SatoriRewards.OpenRound[][struct SatoriRewards.OpenRound{round@0.0:uint24/3,banked@0.3:uint224/28}]}])"
+      },
+      {
+        "label": "_firstActiveDelegationPeriod",
+        "slot": "19",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)",
+        "shape": "mapping(address/20=>uint256/32)"
+      },
+      {
+        "label": "_delegatePowerForRate",
+        "slot": "20",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)",
+        "shape": "mapping(address/20=>uint256/32)"
+      },
+      {
+        "label": "_delegatePoolPending",
+        "slot": "21",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_struct(Pending)_storage)",
+        "shape": "mapping(address/20=>struct SatoriRewards.Pending{amount@0.0:uint224/28,activationRound@0.28:uint24/3})"
+      },
+      {
+        "label": "_delegatorRewardRatePerRound",
+        "slot": "22",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint256,t_uint256))",
+        "shape": "mapping(address/20=>mapping(uint256/32=>uint256/32))"
+      },
+      {
+        "label": "claimDelegateInfo",
+        "slot": "23",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_address)",
+        "shape": "mapping(address/20=>address/20)"
+      },
+      {
+        "label": "referral",
+        "slot": "24",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_address)",
+        "shape": "mapping(address/20=>address/20)"
+      },
+      {
+        "label": "marketingFeeRecipient",
+        "slot": "25",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "pendingMarketingFeeRecipient",
+        "slot": "26",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "emissionSplitAuthority",
+        "slot": "27",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "_batchOwnPower",
+        "slot": "28",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_struct(BatchOwnPower)_storage)",
+        "shape": "mapping(address/20=>struct SatoriRewards.BatchOwnPower{round@0.0:uint64/8,power@0.8:uint128/16})"
+      },
+      {
+        "label": "_registrationFee",
+        "slot": "29",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "offchainShareBps",
+        "slot": "30",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "officialRelayer",
+        "slot": "31",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "_roundStake",
+        "slot": "32",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint256,t_struct(RoundStake)_storage))",
+        "shape": "mapping(address/20=>mapping(uint256/32=>struct SatoriRewards.RoundStake{power@0.0:uint128/16,own@0.16:uint128/16,lostOwn@1.0:uint128/16,lostDel@1.16:uint128/16}))"
+      }
+    ],
+    "0xe8ff6fe83afa3f5e67e0410fd05ab8201afc999c": [
+      {
+        "label": "voting",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_contract(ISatoriVoting)",
+        "shape": "contract ISatoriVoting/20"
+      },
+      {
+        "label": "rewards",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_contract(ISatoriRewards)",
+        "shape": "contract ISatoriRewards/20"
+      },
+      {
+        "label": "registry",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_contract(ISatoriRegistry)",
+        "shape": "contract ISatoriRegistry/20"
+      },
+      {
+        "label": "games",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_contract(ISatoriGames)",
+        "shape": "contract ISatoriGames/20"
+      },
+      {
+        "label": "bounties",
+        "slot": "4",
+        "offset": 0,
+        "type": "t_contract(ISatoriBounties)",
+        "shape": "contract ISatoriBounties/20"
+      },
+      {
+        "label": "merkle",
+        "slot": "5",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "onChainMinted",
+        "slot": "6",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "merkleMinted",
+        "slot": "7",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "merkleReserveCumulative",
+        "slot": "8",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "_merkleReserveRate",
+        "slot": "9",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "_merkleReserveLastRound",
+        "slot": "10",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "defaultStreamInitialized",
+        "slot": "11",
+        "offset": 0,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "_guard",
+        "slot": "12",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      },
+      {
+        "label": "_initialized",
+        "slot": "13",
+        "offset": 0,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "satoriToken",
+        "slot": "13",
+        "offset": 1,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "allowedDelegator",
+        "slot": "14",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_address)",
+        "shape": "mapping(address/20=>address/20)"
+      },
+      {
+        "label": "voteLockGovernor",
+        "slot": "15",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "relayNonces",
+        "slot": "16",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)",
+        "shape": "mapping(address/20=>uint256/32)"
+      },
+      {
+        "label": "lastPredictionDelegation",
+        "slot": "17",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_struct(LastDelegation)_storage)",
+        "shape": "mapping(address/20=>struct SatoriHub.LastDelegation{delegate@0.0:address/20,undelegatedRound@0.20:uint24/3})"
+      },
+      {
+        "label": "emission",
+        "slot": "18",
+        "offset": 0,
+        "type": "t_struct(EmissionSchedule)_storage",
+        "shape": "struct SatoriHub.EmissionSchedule{issued@0.0:uint128/16,nextStepAt@0.16:uint128/16,rate@1.0:uint128/16,prevRate@1.16:uint128/16,from@2.0:uint64/8,ratioWad@2.8:uint64/8,stepsTaken@2.16:uint32/4,banked@3.0:uint256/32}"
+      },
+      {
+        "label": "emissionAuthority",
+        "slot": "22",
+        "offset": 0,
+        "type": "t_address",
+        "shape": "address/20"
+      },
+      {
+        "label": "onChainAllowance",
+        "slot": "23",
+        "offset": 0,
+        "type": "t_uint192",
+        "shape": "uint192/24"
+      },
+      {
+        "label": "onChainPricedRound",
+        "slot": "23",
+        "offset": 24,
+        "type": "t_uint64",
+        "shape": "uint64/8"
+      },
+      {
+        "label": "voteLockGovernorFrozen",
+        "slot": "24",
+        "offset": 0,
+        "type": "t_bool",
+        "shape": "bool/1"
+      },
+      {
+        "label": "_merkleReserveBps",
+        "slot": "25",
+        "offset": 0,
+        "type": "t_uint256",
+        "shape": "uint256/32"
+      }
     ]
   },
   "retiredAirdrop": {

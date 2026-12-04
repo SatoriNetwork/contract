@@ -91,7 +91,7 @@ describe("Referral Commission", function () {
     });
 
     it("Should REJECT self-referral (no longer a meaningful opt-out)", async function () {
-      // Referring yourself serves no purpose now — the 1% is skimmed either way,
+      // Referring yourself serves no purpose now — the 5% is skimmed either way,
       // and a self-pointer would just route it to marketing. So it's disallowed.
       await expect(rewards.connect(alice).setReferral(alice.address))
         .to.be.revertedWithCustomError(rewards, "InvalidReferral");
@@ -133,13 +133,13 @@ describe("Referral Commission", function () {
   });
 
   describe("Claim with referral", function () {
-    it("Should send 1% to referral and 99% to recipient (cut credited eagerly)", async function () {
+    it("Should send 5% to referral and 95% to recipient (cut credited eagerly)", async function () {
       // Carol is alice's referral
       await rewards.connect(alice).setReferral(carol.address);
 
       await earnAndClaim(alice);
 
-      // Eager credit: the 1% cut was already skimmed at settle time into Carol's
+      // Eager credit: the 5% cut was already skimmed at settle time into Carol's
       // UNCLAIMED bucket. Alice's own bucket (getTotalClaimableRewards) is already
       // NET of it. Carol's cut sits claimable in her bucket, not her balance.
       const aliceNet = (await lens.getTotalClaimableRewards(alice.address))[0];
@@ -147,7 +147,7 @@ describe("Referral Commission", function () {
       expect(aliceNet).to.be.gt(0);
       expect(carolCut).to.be.gt(0);
 
-      // The cut is skimmed PER CREDIT as floor(amount_i/100) on every reward
+      // The cut is skimmed PER CREDIT as floor(amount_i * 500 / 10000) on every reward
       // credit. So Carol's bucket equals the exact sum of the per-credit
       // ReferralPaid amounts; reconstruct it from the events.
       const cutEvents = await rewards.queryFilter(
@@ -165,7 +165,7 @@ describe("Referral Commission", function () {
       // which is `x == x` (P1 self-referential conservation) — it absorbs any
       // leak, including the exact escape the doc forbids (crediting the earner
       // the full amount AND paying the referral on top). The follow-up
-      // `expect(carolCut).to.be.gt(0n)` merely repeated line 137. Neither of the
+      // `expect(carolCut).to.be.gt(0n)` merely repeated the check above. Neither of the
       // two properties the comment claimed was asserted anywhere.
       //
       // The independent anchor is the ROUND BUDGET, read live off the token's own
@@ -181,13 +181,14 @@ describe("Referral Commission", function () {
       expect(roundPool).to.be.gt(0n);
 
       // (a) The cut is a genuine floored 5% of the SKIMMED BASE — the base coming
-      //     from the budget, not from Carol's bucket (A_referrals.md:45).
+      //     from the budget, not from Carol's bucket
+      //     (A_referrals.md "When and where the cut lands").
       expect(carolCut).to.equal((roundPool * 500n) / 10000n);
 
       // (b) Nothing is lost and nothing is conjured: earner net + destination cut
-      //     equals the credited amount (A_rewards.md:139). An over-credit at
-      //     `_creditReward` would push the left side above the budget-derived
-      //     right side.
+      //     equals the credited amount (A_rewards.md "The referral cut"). An
+      //     over-credit at `_creditReward` would push the left side above the
+      //     budget-derived right side.
       expect(aliceNet + carolCut).to.equal(roundPool);
 
       // Alice's claim mints her FULL net bucket to her balance; Carol's balance is
@@ -251,7 +252,7 @@ describe("Referral Commission", function () {
       await rewards.connect(alice).setReferral(carol.address);
       await earnAndClaim(alice);
 
-      // Eager credit: Carol's 1% cut already sits in her UNCLAIMED bucket; Alice's
+      // Eager credit: Carol's 5% cut already sits in her UNCLAIMED bucket; Alice's
       // claimable is already net. claim(address) mints the full net to the chosen
       // recipient (dave) and never touches Carol's balance. The cut equals the
       // exact sum of the per-credit ReferralPaid amounts.
@@ -320,9 +321,9 @@ describe("Referral Commission", function () {
     });
   });
 
-  describe("No opt-out — every earner pays the 1%", function () {
-    it("an UNREFERRED earner's 1% goes to MARKETING (not waived); claim takes nothing more", async function () {
-      // Alice sets NO referral. The 1% is still skimmed at credit time and routed
+  describe("No opt-out — every earner pays the 5%", function () {
+    it("an UNREFERRED earner's 5% goes to MARKETING (not waived); claim takes nothing more", async function () {
+      // Alice sets NO referral. The 5% is still skimmed at credit time and routed
       // to MARKETING_FEE_RECIPIENT — there is no way to avoid it. Alice's own
       // bucket is already net.
       const marketing = await rewards.marketingFeeRecipient();
@@ -427,7 +428,7 @@ describe("Referral Commission", function () {
   describe("Aggregate / no double-tax", function () {
     it("Referral cut lands in the referral's UNCLAIMED bucket and never itself pays a referral", async function () {
       // Carol is alice's referral. Carol has NEVER predicted, so she has 0 unclaimed
-      // before alice earns. Under eager credit, alice's earning skims 1% into
+      // before alice earns. Under eager credit, alice's earning skims 5% into
       // Carol's UNCLAIMED bucket (claimable by Carol), and alice's own claim does
       // NOT move Carol's balance — the cut was already credited at settle time.
       await rewards.connect(alice).setReferral(carol.address);

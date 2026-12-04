@@ -144,7 +144,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
     console.log("PROBE1 reserved delegatorsShare:", ethers.formatEther(reserved));
 
     // Claim both delegators. Carol must get 0 for predRound (she was excluded
-    // from the snapshot). Dave gets the whole reserved share, less the 1%
+    // from the snapshot). Dave gets the whole reserved share, less the 5%
     // referral skim taken at credit time (routed to MARKETING_FEE_RECIPIENT
     // since dave has no referral). We capture that skim from the marketing
     // bucket delta across dave's claim so the conservation stays EXACT.
@@ -167,7 +167,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
     // Carol earns NOTHING for the already-predicted round (and thus no skim).
     expect(carolGot).to.equal(0n);
     expect(carolSkim).to.equal(0n);
-    // Dave gets the full reserved share once the 1% skim (now sitting in the
+    // Dave gets the full reserved share once the 5% skim (now sitting in the
     // marketing bucket) is folded back in — exact conservation of the share.
     expect(daveGot + daveSkim).to.be.closeTo(reserved, RAW_TOLERANCE);
     // No over-mint: total delegator payout + its skim <= reserved.
@@ -223,7 +223,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
     const reserved = split.delegatorAmount;
     console.log("PROBE2 reserved delegatorsShare:", ethers.formatEther(reserved));
 
-    // Fold back the 1% referral skim (routed to MARKETING_FEE_RECIPIENT, since
+    // Fold back the 5% referral skim (routed to MARKETING_FEE_RECIPIENT, since
     // these delegators have no referral) so the share conservation stays EXACT.
     const mkt = await rewards.marketingFeeRecipient();
     const daveBefore = await satori.balanceOf(dave.address);
@@ -296,7 +296,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
     expect(reserved).to.be.gt(0n);
 
     // Carol is the only delegator and was in the snapshot, so she takes the WHOLE
-    // delegator share of her joining round, less the 1% referral skim taken at
+    // delegator share of her joining round, less the 5% referral skim taken at
     // credit time (to MARKETING_FEE_RECIPIENT) which is folded back in so the
     // conservation stays EXACT.
     const mkt = await rewards.marketingFeeRecipient();
@@ -368,7 +368,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
     console.log("PROBE4 reserved (X+Y):", ethers.formatEther(reserved),
                 " X:", ethers.formatEther(rX), " Y:", ethers.formatEther(rY));
 
-    // Fold back the 1% referral skim (to MARKETING_FEE_RECIPIENT) so the
+    // Fold back the 5% referral skim (to MARKETING_FEE_RECIPIENT) so the
     // combined-share conservation stays EXACT.
     const mkt = await rewards.marketingFeeRecipient();
     const daveBefore = await satori.balanceOf(dave.address);
@@ -465,7 +465,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
     console.log("PROBE5 injectionRound:", injectionRound,
                 " reservedTotal:", ethers.formatEther(reservedTotal));
 
-    // Capture the 1% referral skim (routed to MARKETING_FEE_RECIPIENT for
+    // Capture the 5% referral skim (routed to MARKETING_FEE_RECIPIENT for
     // these unreferred delegators) taken at credit time on each claim so the
     // conservation sum stays EXACT: net payouts + skims == reservedTotal.
     const mkt = await rewards.marketingFeeRecipient();
@@ -485,7 +485,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
                 " sum:", ethers.formatEther(daveGot + carolGot + skim));
 
     // EXACT CONSERVATION: every reserved delegatorsShare is paid out to a real
-    // delegator (net) plus the 1% skim now in the marketing bucket, and never
+    // delegator (net) plus the 5% skim now in the marketing bucket, and never
     // more than was reserved. No over-mint, no orphan.
     expect(daveGot + carolGot + skim).to.be.lte(reservedTotal + RAW_TOLERANCE);
     expect(daveGot + carolGot + skim).to.be.closeTo(reservedTotal, RAW_TOLERANCE * 8n);
@@ -565,7 +565,7 @@ describe("verify H1 over-mint fix (delegatePredictionPower)", function () {
     console.log("PROBE6 joinRound:", joinRound,
                 " reservedTotal:", ethers.formatEther(reservedTotal));
 
-    // The reconstructed expectations above are GROSS reserved shares. The 1%
+    // The reconstructed expectations above are GROSS reserved shares. The 5%
     // referral cut is skimmed at credit time (to MARKETING_FEE_RECIPIENT, as
     // these delegators are unreferred), so the minted amount is net. Capture
     // each delegator's skim from the marketing bucket delta across their claim

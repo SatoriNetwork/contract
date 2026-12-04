@@ -7,10 +7,11 @@
  * address(0) (the default) means anyone may. The check runs at delegation time
  * only: nominating one never evicts anyone already delegated.
  *
- * The subtle one is `burnForVote`. It undelegates and re-delegates the caller
- * around the burn, so a grandfathered delegator whose predictor has since
- * excluded them must still be able to vote — otherwise the "never evicts"
- * promise is void in practice, since voting would force them out.
+ * The subtle one is a vote. Its burn is a send like any other and never passes
+ * the delegation gate (SatoriHub._vote), so a grandfathered delegator whose
+ * predictor has since excluded them can still vote and stays delegated: were
+ * voting to force them out, the "never evicts" promise would be void in
+ * practice.
  */
 
 const { expect } = require("chai");
@@ -119,13 +120,12 @@ describe("Allowed delegator", function () {
       .to.equal(ethers.parseEther("100"));
   });
 
-  it("a grandfathered delegator can still burn-vote (the restore is not gated)", async function () {
+  it("a grandfathered delegator can still burn-vote (a vote is not gated)", async function () {
     await satori.connect(outsider).delegatePredictionPower(hot.address);
     await satori.connect(hot).setAllowedDelegator(cold.address);
 
-    // burnForVote undelegates and RE-delegates around the burn. Gating that
-    // restore would make voting the thing that evicts them — exactly what §3
-    // promises will not happen.
+    // A vote burns and never passes the delegation gate, so voting cannot be
+    // the thing that evicts them, which §3 promises will not happen.
     await expect(satori.connect(outsider).vote(sid, VOTE)).to.not.be.reverted;
     expect((await rewards.predictionDelegateInfo(outsider.address)).delegate).to.equal(hot.address);
   });
