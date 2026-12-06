@@ -17,8 +17,8 @@ import type { DashboardData } from './useDashboard';
  * told otherwise. The balance is what gets coloured because it is what is
  * displayed; the test behind the colour is the one the contract actually applies.
  *
- * **Lock-free, a wallet the token has not marked yet is the exception.** Its
- * power leaves its balance out until the round after its first prediction, but
+ * **A wallet the token has not marked yet is the exception.** Its power
+ * leaves its balance out until the round after its first prediction, but
  * for that first prediction the engine's threshold reads the whole balance
  * (SatoriEngine._predictMultipleWithPayloads, `first`). So it is judged on power
  * plus balance, from the dashboard's read of the chain.
@@ -31,7 +31,7 @@ export interface FarmingThresholdState {
   /// Minimum prediction power needed to grow a streak, in wei. Null while loading.
   threshold: bigint | null;
   /// What this wallet has toward the threshold, in wei: its prediction power,
-  /// plus its balance while lock-free and not yet marked. Null while loading.
+  /// plus its balance while not yet marked. Null while loading.
   power: bigint | null;
   /// True only when both are known AND power is short. Never true on a failed
   /// read: an unknown answer must not paint someone's balance red.
@@ -39,7 +39,7 @@ export interface FarmingThresholdState {
 }
 
 export function useFarmingThreshold(
-  wallet: Pick<DashboardData, 'lockFree' | 'hasParticipated' | 'balance'> | null,
+  wallet: Pick<DashboardData, 'hasParticipated' | 'balance'> | null,
 ): FarmingThresholdState {
   const { contracts } = useContracts();
   const { address } = useWallet();
@@ -69,7 +69,7 @@ export function useFarmingThreshold(
   useEffect(() => { load(); }, [load]);
 
   const { threshold } = state;
-  const power = state.power != null && wallet?.lockFree && !wallet.hasParticipated
+  const power = state.power != null && wallet && !wallet.hasParticipated
     ? state.power + ethers.parseEther(wallet.balance)
     : state.power;
   return { threshold, power, below: threshold != null && power != null && power < threshold };

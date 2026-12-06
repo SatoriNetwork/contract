@@ -47,7 +47,9 @@ const COPY: Record<string, string> = {
   EmptyBatch:          'Batch is empty.',
   EmptyStream:         'Stream has no values yet. Wait for its first update.',
   FeeTooHigh:          'Fee exceeds the cap (1440 SATORI).',
-  Locked:              'Your tokens are locked. Wait for the lock window to clear.',
+  // No wallet is ever locked: the hub and the engine revert `Locked` only for
+  // the round a wallet predicted or left its delegate.
+  Locked:              'You predicted or revoked a delegation this round. Try again when the next round starts.',
   HookFailedWithoutReason: 'The transfer ran out of gas while updating a delegation. Try again with a higher gas limit.',
   MintIsPaused:        'SATORI mint is paused. Try again after the pause expires.',
   NotChild:            'Only child contracts can call this.',
@@ -229,15 +231,6 @@ function decodeContractError(e: any): { name: string; args: any[] } | null {
   return null;
 }
 
-/// Copy that replaces COPY's once the chain is lock-free (useDashboard reads
-/// which from the chain): no wallet is locked there, and the hub and the engine
-/// revert `Locked` only for the round a wallet predicted or left its delegate.
-const LOCK_FREE_COPY: Record<string, string> = {
-  Locked: 'You predicted or revoked a delegation this round. Try again when the next round starts.',
-};
-let lockFree = false;
-export function setLockFree(value: boolean): void { lockFree = value; }
-
 /// Per-setter copy for errors whose shared COPY entry is too generic to act on.
 export const EMISSION_RATIO_COPY: Record<string, string> = {
   BadInput: 'The multiplier must be between 0 and 18.446744073709551615.',
@@ -250,7 +243,6 @@ export const EMISSION_RATIO_COPY: Record<string, string> = {
 /// `copy` overrides COPY for the call that knows which setter reverted.
 export function explainError(e: any, copy: Record<string, string> = {}): string {
   if (!e) return 'Transaction failed';
-  if (lockFree) copy = { ...LOCK_FREE_COPY, ...copy };
 
   const decoded = decodeContractError(e);
   if (decoded) {

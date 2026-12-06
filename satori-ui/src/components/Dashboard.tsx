@@ -72,33 +72,6 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
   const farming = useFarmingThreshold(data);
 
   const claimableNum = parseFloat(data.claimable);
-  // Match the transfer-gate semantics on the contract: lockedUntil = N means
-  // locked through round N inclusive (SatoriToken._update uses `>=`). The predict
-  // gate uses `>`, so at currentRound == lockedUntil the user CAN predict
-  // again, but transfers still revert (the token's transfer gate takes the max across lock lanes). Showing
-  // "Unlocked" at that boundary mislabels the lock state, so we use `>=` here.
-  // First unlocked round is `lockedUntil + 1`, so rounds-remaining is
-  // `lockedUntil - currentRound + 1`.
-  const isLocked = data.lockedUntil > 0 && data.lockedUntil >= data.currentRound;
-  const unlocksIn = isLocked ? data.lockedUntil - data.currentRound + 1 : 0;
-
-  // While prediction-delegated, the controller sets the prediction-lane lock to
-  // LOCK_INDEFINITE (type(uint24).max, the undelegation sentinel) via the token. Detect via `hasDelegated`, not the
-  // value, so this works regardless of the underlying integer width.
-  let lockValue: string;
-  let lockSub: string;
-  if (!isLocked) {
-    lockValue = 'Unlocked';
-    lockSub = 'Ready to predict';
-  } else if (data.hasPredictionDelegate) {
-    lockValue = 'Locked';
-    lockSub = 'While delegated';
-  } else {
-    // Days-first language (review #8): rounds are 24h, so N rounds = N days.
-    const daysLeft = unlocksIn;
-    lockValue = 'Locked';
-    lockSub = `~${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
-  }
 
   return (
     <div className="space-y-4" data-testid="dashboard">
@@ -111,13 +84,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
         </div>
       )}
 
-      {/* Round + Power + Lock, in one row.
-          Claimable used to sit here as a fourth box and was removed (owner,
-          2026-08-04): the Claim card below already carries the amount and the
-          button, so the box repeated a number the user was about to read again
-          six inches lower. Note the consequence — with nothing claimable the
-          Claim card does not render, so no claim figure appears anywhere. That
-          is intended: nothing to claim, nothing to say. */}
+      {/* Round + Power + Claimable, in one row. */}
       <div className="grid grid-cols-3 gap-3">
         {/* Round, not Balance. Swapped with the "Today's status" row below
             (owner, 2026-08-03): the round is what you look for on opening the
@@ -154,7 +121,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
                 The weight your predictions carry: your own SATORI balance plus any prediction power
                 delegated to you, minus any you&apos;ve delegated away. More power means a bigger share of
                 each round&apos;s rewards.
-                {data.lockFree && !data.hasParticipated && (
+                {!data.hasParticipated && (
                   <>{' '}Your balance counts from the round after your first prediction.</>
                 )}
                 {(() => {
@@ -177,8 +144,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
           sub="SATORI"
           testId="dash-power"
         />
-        {/* Was "Lock Status" (that moved into the balance card as a row). Now
-            claimable earnings, in the same shape as the other stat cards: the
+        {/* Claimable earnings, in the same shape as the other stat cards: the
             number over its SATORI unit, bold green with a green ring when there
             is something to claim, a plain white 0 otherwise. */}
         {claimableNum > 0 ? (
@@ -436,21 +402,6 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
             {data.hasPredictedToday ? 'Yes' : 'No'}
           </span>
         </div>
-        {!data.lockFree && (
-          <div className="flex justify-between mt-1">
-            <span className="flex items-center gap-1.5">
-              Lock status
-              <InfoTip>
-                While your tokens are locked they can&apos;t be transferred. (Vote delegation has its own separate lock.) Tokens lock
-                for a short window after revoking a prediction delegation, and stay locked the whole time
-                they&apos;re delegated. &quot;Unlocked&quot; means everything is free to move.
-              </InfoTip>
-            </span>
-            <span className={isLocked ? 'text-amber-400' : 'text-green-400'} data-testid="dash-lock">
-              {lockValue}{lockSub ? ` · ${lockSub}` : ''}
-            </span>
-          </div>
-        )}
       </div>
 
     </div>

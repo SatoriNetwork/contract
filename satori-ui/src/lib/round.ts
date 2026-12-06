@@ -62,11 +62,11 @@ export function currentRoundRaw(nowMs: number = Date.now()): number {
 /// warps 24 hours a click.
 ///
 /// Without this the dapp computes the BROWSER's round and compares it against
-/// round numbers that came from the CHAIN — transfer locks, bounty-stake
-/// unlocks, vote-bounty terms — and every one of those comparisons is wrong by
-/// the size of the warp. The symptom that surfaced it: a predictor who was not
-/// locked at all still saw "your delegation is revoked, power stays locked",
-/// because the chain said round 41485 and the browser said 41365.
+/// round numbers that came from the CHAIN (the round a delegation was revoked,
+/// bounty-stake unlocks, vote-bounty terms), and every one of those comparisons
+/// is wrong by the size of the warp. The symptom that surfaced it: a predictor
+/// who was not locked at all still saw "your delegation is revoked, power stays
+/// locked", because the chain said round 41485 and the browser said 41365.
 let roundOffset = 0;
 /// The same warp in clock hours: a dev node is rarely warped by whole days.
 let hourOffset = 0;

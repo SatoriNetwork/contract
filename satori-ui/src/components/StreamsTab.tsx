@@ -122,10 +122,6 @@ interface StreamsTabProps {
   /// create button would otherwise let people submit a transaction that can only
   /// revert.
   canCreateStream?: boolean;
-  /// Tokens are transfer-locked right now, so the SATORI burn that pays for a
-  /// stream cannot go through. Predicting locks you through the next round, so
-  /// this is the normal state for anyone who has played today.
-  tokensLocked?: boolean;
   /// The hub cannot yet take the creation fee. When true the form asks for the
   /// approval as its own press, rather than chaining it in front of the create —
   /// on mobile a signature request unloads the page, so anything queued after it
@@ -134,10 +130,6 @@ interface StreamsTabProps {
   onApprove?: () => void;
   /// Creation fee, for naming the amount being approved.
   creationFee?: string;
-  /// The round the lock lifts, for saying WHEN rather than just "not now".
-  tokenLockedUntilRound?: number;
-  /// Elapsed-round numbering for display (absolute - deployment + 1).
-  toDisplayRound?: (absolute: number) => number;
   /// Vote variant only: show a "Create Stream" button that hands off to
   /// wherever the form actually lives. The form is on the advanced tab, so this
   /// cannot just toggle local state — the parent owns the tab switch.
@@ -196,12 +188,9 @@ export function StreamsTab({
   onCreateStream,
   creating,
   canCreateStream = true,
-  tokensLocked = false,
   needsApproval = false,
   onApprove,
   creationFee,
-  tokenLockedUntilRound = 0,
-  toDisplayRound,
   onRequestCreate,
   openCreateSignal,
   createError,
@@ -2007,8 +1996,8 @@ export function StreamsTab({
             );
           })()}
 
-          {/* Both blockers are stated BEFORE the button, not discovered after
-              filling the form in and signing. Each one used to surface only as a
+          {/* The blocker is stated BEFORE the button, not discovered after
+              filling the form in and signing. It used to surface only as a
               revert at the very end. */}
           {!canCreateStream && (
             <div
@@ -2020,33 +2009,6 @@ export function StreamsTab({
               action is enabled deliberately by the admin.
             </div>
           )}
-          {/* A named stream burns nothing, so the token lock cannot stop it. */}
-          {canCreateStream && tokensLocked && newStreamKind !== 'named' && (
-            <div
-              className="p-3 rounded-lg text-sm bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300"
-              data-testid="create-locked-notice"
-            >
-              {/* TWO rounds, not one, and the numbers must not be off by one.
-                  Predicting in round R calls engineLock(user, R + 1), and the
-                  token's gate blocks while `lockUntil >= currentRound` — so the
-                  predict round AND the next are both locked, and the first free
-                  round is lockUntil + 1. Verified on chain: predicted in 8,
-                  lockUntil 9, locked in 8 and 9, free at 10. An earlier version
-                  said "for the rest of the round", which is wrong, and named the
-                  first free round as though it were still locked. */}
-              <strong>
-                Your tokens are locked
-                {tokenLockedUntilRound > 0 && toDisplayRound
-                  ? ` through round ${toDisplayRound(tokenLockedUntilRound)}`
-                  : ' for this round'}.
-              </strong>{' '}
-              Predicting locks your balance for the round you predict in <em>and</em> the
-              one after it, and creating a stream costs SATORI, so the two cannot overlap.
-              {tokenLockedUntilRound > 0 && toDisplayRound
-                ? ` You can create one from round ${toDisplayRound(tokenLockedUntilRound) + 1}.`
-                : ' Try again once the lock lifts.'}
-            </div>
-          )}
 
           {/* TWO presses, never one.
               Creating a stream burns SATORI, so the hub needs an ERC-20
@@ -2055,7 +2017,7 @@ export function StreamsTab({
               page, and the create queued behind it never runs. It does not error
               — the code stops existing. That produced the worst report of the
               lot: one signature, no error anywhere, and no stream. */}
-          {needsApproval && canCreateStream && !tokensLocked && newStreamKind !== 'named' ? (
+          {needsApproval && canCreateStream && newStreamKind !== 'named' ? (
             <>
               <div className="text-xs text-gray-500 dark:text-gray-400">
                 Creating a stream burns{creationFee ? ` ${Number(creationFee).toFixed(2)}` : ''} SATORI,
@@ -2076,7 +2038,6 @@ export function StreamsTab({
               disabled={
                 creating
                   || !canCreateStream
-                  || (tokensLocked && newStreamKind !== 'named')
                   || !newStreamName.trim()
                   || (newStreamKind === 'named' && !!nameBlocker(streams, newStreamName, keepNameCase, nameChainTaken))
                   || (newStreamKind !== 'simple' && newStreamKind !== 'named' && !newStreamTarget.trim())

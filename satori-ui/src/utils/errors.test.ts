@@ -1,5 +1,5 @@
 import { Interface } from 'ethers';
-import { explainError, isNullGasEstimate, sendPreflighted, setLockFree, EMISSION_RATIO_COPY } from './errors';
+import { explainError, isNullGasEstimate, sendPreflighted, EMISSION_RATIO_COPY } from './errors';
 import NamedStreamAdapterAbi from '../contracts/NamedStreamAdapter.json';
 import RegistryAbi from '../contracts/SatoriRegistry.json';
 import BountiesAbi from '../contracts/SatoriBounties.json';
@@ -276,16 +276,8 @@ describe('explainError with per-setter copy', () => {
   });
 });
 
-describe('explainError on Locked, before and after the lock-free upgrade', () => {
-  afterEach(() => setLockFree(false));
-
-  it('speaks of locked tokens while the chain still locks them', () => {
-    expect(explainError({ revert: { name: 'Locked' } }))
-      .toBe('Your tokens are locked. Wait for the lock window to clear.');
-  });
-
-  it('says "not this round", and nothing of locking, once no wallet is ever locked', () => {
-    setLockFree(true);
+describe('explainError on Locked', () => {
+  it('says "not this round", and nothing of locking: no wallet is ever locked', () => {
     for (const e of [{ revert: { name: 'Locked' } }, { message: 'execution reverted: Locked()' }]) {
       const msg = explainError(e);
       expect(msg).toBe('You predicted or revoked a delegation this round. Try again when the next round starts.');
@@ -294,7 +286,6 @@ describe('explainError on Locked, before and after the lock-free upgrade', () =>
   });
 
   it('leaves a caller\'s own copy in charge', () => {
-    setLockFree(true);
     expect(explainError({ revert: { name: 'Locked' } }, { Locked: 'mine' })).toBe('mine');
   });
 });

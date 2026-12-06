@@ -164,7 +164,6 @@ function App() {
   const streamDetail = useStreamDetail(currentStreamId);
   const dashboard = useDashboard(streamList.streams);
   const farming = useFarmingThreshold(dashboard.data);
-  const lockFree = dashboard.data?.lockFree ?? false;
   // Voting data is Vote/Advanced-tab material; loading it at boot competed
   // with the home screen for the rate-limited public RPC. Gated on the tabs
   // that read it (VotePanel keeps its own eager instance — it mounts in-tab).
@@ -387,9 +386,9 @@ function App() {
       // to get a bad error from: the user has walked a whole queue of streams, and
       // a revert here otherwise arrives as "invalid BigNumberish value" because the
       // node answers eth_estimateGas with null rather than an error. The reverts
-      // that actually happen — already predicted this round, power delegated,
-      // tokens locked, a stream that stopped updating — all have real copy waiting
-      // in explainError; they just never reached it.
+      // that actually happen (already predicted this round, power delegated,
+      // a delegation revoked this round, a stream that stopped updating) all
+      // have real copy waiting in explainError; they just never reached it.
       //
       // preflight ignores a null or garbled READ response rather than treating it
       // as a revert, so a flaky node cannot block a valid prediction.
@@ -472,12 +471,9 @@ function App() {
       } : undefined}
       openCreateSignal={variant === 'manage' ? createStreamSignal : undefined}
       canCreateStream={votingHook.data?.canCreateStream ?? true}
-      tokensLocked={votingHook.data?.tokensLocked ?? false}
       needsApproval={votingHook.data?.needsStreamApproval ?? false}
       onApprove={votingHook.approveForStream}
       creationFee={votingHook.data?.streamCreationFee}
-      tokenLockedUntilRound={votingHook.data?.tokenLockedUntilRound ?? 0}
-      toDisplayRound={(abs) => (deploymentRound != null ? abs - deploymentRound + 1 : abs)}
       streams={streamList.streams}
       isEligible={streamList.isEligible}
       payoutPerRound={streamList.payoutPerRound}
@@ -1139,7 +1135,7 @@ function App() {
                   under a category again. */}
               {activeTab === 'dashboard' && (
                 <div className="mt-4" data-testid="dashboard-instant-signing">
-                  <GameWalletPanel lockFree={lockFree} />
+                  <GameWalletPanel />
                 </div>
               )}
 
@@ -1182,7 +1178,7 @@ function App() {
                   </section>
                   <section>
                     <h2 className="text-lg font-bold mb-3">Delegation</h2>
-                    <DelegationTab lockFree={lockFree} />
+                    <DelegationTab />
                   </section>
                   {/* Only where a relayer is configured for this chain — the
                       entire pay-in-SATORI surface exists only where one does. */}

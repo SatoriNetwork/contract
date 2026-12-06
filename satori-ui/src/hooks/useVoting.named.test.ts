@@ -23,7 +23,6 @@ jest.mock('./useGames', () => ({ useGames: () => ({ resolveGameId: async () => 0
 jest.mock('../lib/afterTx', () => ({ afterTx: async (tx: unknown) => tx }));
 jest.mock('../lib/chainValues', () => ({
   getStreamBurn: async () => BigInt('1000000000000000'),
-  getCurrentRound: async () => 1,
   getNamedAdapterId: async () => 7,
 }));
 jest.mock('../lib/permit', () => ({
@@ -55,7 +54,7 @@ beforeEach(() => {
     },
     cached: { live: {
       rewards: { capabilityAllowed: async () => true },
-      token: { transferLockedUntil: async () => BigInt(0), allowance: async () => BigInt(0), balanceOf: async () => BigInt(0) },
+      token: { allowance: async () => BigInt(0), balanceOf: async () => BigInt(0) },
     } },
   };
 });

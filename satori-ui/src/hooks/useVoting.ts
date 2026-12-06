@@ -5,7 +5,7 @@ import { useWallet } from './useWallet';
 import { useGasless } from './useGasless';
 import { useGames } from './useGames';
 import { explainError, preflight, sendPreflighted } from '../utils/errors';
-import { getStreamBurn, getCurrentRound, getNamedAdapterId } from '../lib/chainValues';
+import { getStreamBurn, getNamedAdapterId } from '../lib/chainValues';
 import { afterTx } from '../lib/afterTx';
 import { signPermit, satoriPermitArg, resolvePermitDomain } from '../lib/permit';
 import { namedStreamCreateArgs, requireNamedAdapterId } from '../lib/namedStream';
@@ -56,18 +56,6 @@ export interface VotingData {
   /// always allowed regardless of the flag, which is why it is read per-address
   /// rather than as a global policy bit.
   canCreateStream: boolean;
-  /// Round through which this address's tokens cannot be transferred (0 = free).
-  ///
-  /// Matters here because creating a stream BURNS SATORI, and the hub takes it
-  /// with transferFrom — which the token's transfer gate rejects while locked.
-  /// Predicting locks you through the next round (SatoriEngine calls
-  /// engineLock(user, round + 1)), so predict-then-create in one round always
-  /// fails, and used to fail with a bare `Locked()` after the user had filled in
-  /// the whole form.
-  tokenLockedUntilRound: number;
-  /// Convenience: is that lock in force right now? Mirrors the gate exactly
-  /// (`l != 0 && l >= currentRound`, SatoriToken._update).
-  tokensLocked: boolean;
   /// The hub cannot yet take the creation fee AND the wallet cannot sign for it,
   /// so a separate approval press is genuinely needed. Drives which button the
   /// form shows. False whenever `canSignPermit` is true: the fee is authorized by
@@ -175,12 +163,11 @@ export function useVoting(active: boolean = true) {
 
     try {
       const canSign = await satoriPermitAvailable(contracts);
-      const [fee, canCreate, lockedUntil, allowance, balance] = await Promise.all([
+      const [fee, canCreate, allowance, balance] = await Promise.all([
         getStreamBurn(),
         // CAP_CREATE_STREAM = 0 (SatoriHub.sol). Read per-address because
         // capabilityAllowed returns true for the admin whatever the flag says.
         contracts.cached.live.rewards.capabilityAllowed(0, address),
-        contracts.cached.live.token.transferLockedUntil(address),
         contracts.cached.live.token.allowance(address, await contracts.hub.getAddress()),
         contracts.cached.live.token.balanceOf(address),
       ]);
@@ -188,10 +175,6 @@ export function useVoting(active: boolean = true) {
       setData({
         streamCreationFee: ethers.formatEther(fee),
         canCreateStream: Boolean(canCreate),
-        tokenLockedUntilRound: Number(lockedUntil),
-        // The round comes from the clock, not the chain — see lib/round.ts.
-        tokensLocked: Number(lockedUntil) !== 0
-          && Number(lockedUntil) >= Number(await getCurrentRound()),
         needsStreamApproval: !canSign && (allowance as bigint) < (fee as bigint),
         canSignPermit: canSign,
         balance: ethers.formatEther(balance as bigint),

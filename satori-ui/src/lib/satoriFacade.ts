@@ -68,15 +68,12 @@ export const TOKEN_METHODS = new Set<string>([
 // consumes; each of these now resolves against the child that owns the state.
 export const LENS_METHODS = new Set<string>([
   'streamBurn', 'gameBurn', 'bountyBurn', 'farmingThreshold',
-  // `votingLockedUntil` was routed here until 2026-08-20 and existed on no ABI
-  // at all — a leftover of delegated voting, which burn-to-vote replaced.
-  'lockedUntil',
   'onChainRewardCeiling', 'getValueChange', 'streamExists',
   'satoriVoting', 'satoriBounties', 'satoriMerkle',
 ]);
 
 // `lens` is routed explicitly by LENS_METHODS. Audit LA-4 moved the hub's off-chain-only view
-// forwarders (burn fees, lockedUntil/votingLockedUntil, onChainRewardCeiling,
+// forwarders (burn fees, onChainRewardCeiling,
 // getValueChange, streamExists, the satoriX() address aliases) onto
 // SatoriRewardsLens, so the hub stopped being an intermediary for reads no
 // on-chain caller consumes. Appending the lens here keeps every existing call

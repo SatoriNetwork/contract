@@ -44,6 +44,16 @@
     },
     {
       "inputs": [],
+      "name": "ClaimElsewhereAfterPredicting",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "FeeNotToOfficialRelayer",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "InvalidPredictorFee",
       "type": "error"
     },
@@ -361,6 +371,25 @@
         }
       ],
       "name": "OffchainShareSet",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "relayer",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "setter",
+          "type": "address"
+        }
+      ],
+      "name": "OfficialRelayerSet",
       "type": "event"
     },
     {
@@ -1279,6 +1308,19 @@
       "type": "function"
     },
     {
+      "inputs": [],
+      "name": "officialRelayer",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
       "inputs": [
         {
           "internalType": "uint32",
@@ -1707,6 +1749,19 @@
         }
       ],
       "name": "setOffchainShareBps",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "relayer",
+          "type": "address"
+        }
+      ],
+      "name": "setOfficialRelayer",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"

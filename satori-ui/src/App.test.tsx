@@ -12,7 +12,7 @@ test('App exports a function component', () => {
 
 test('explainError maps a known custom error name', () => {
   expect(explainError({ revert: { name: 'Locked' } }))
-    .toMatch(/Your tokens are locked/);
+    .toMatch(/revoked a delegation this round/);
 });
 
 test('explainError falls back to message when no name is known', () => {

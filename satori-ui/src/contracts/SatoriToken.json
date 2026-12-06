@@ -44,11 +44,6 @@
     },
     {
       "inputs": [],
-      "name": "DevFeeChangeTooSoon",
-      "type": "error"
-    },
-    {
-      "inputs": [],
       "name": "ECDSAInvalidSignature",
       "type": "error"
     },
@@ -418,70 +413,6 @@
       "anonymous": false,
       "inputs": [
         {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "cancelledBps",
-          "type": "uint256"
-        }
-      ],
-      "name": "DevFeeBpsCancelled",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "finalBps",
-          "type": "uint256"
-        }
-      ],
-      "name": "DevFeeBpsFrozen",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "newBps",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "atBlock",
-          "type": "uint256"
-        }
-      ],
-      "name": "DevFeeBpsProposed",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "oldBps",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "newBps",
-          "type": "uint256"
-        }
-      ],
-      "name": "DevFeeBpsSet",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
           "indexed": true,
           "internalType": "address",
           "name": "recipient",
@@ -745,58 +676,6 @@
     },
     {
       "inputs": [],
-      "name": "DEV_FEE_BPS_DEFAULT",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "DEV_FEE_BPS_MAX",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "DEV_FEE_BPS_MIN",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "DEV_FEE_CHANGE_GAP_ROUNDS",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
       "name": "DOMAIN_SEPARATOR",
       "outputs": [
         {
@@ -897,13 +776,6 @@
         }
       ],
       "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "acceptDevFeeBps",
-      "outputs": [],
-      "stateMutability": "nonpayable",
       "type": "function"
     },
     {
@@ -1165,13 +1037,6 @@
     },
     {
       "inputs": [],
-      "name": "cancelDevFeeBps",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
       "name": "controller",
       "outputs": [
         {
@@ -1338,32 +1203,6 @@
     },
     {
       "inputs": [],
-      "name": "devFeeBpsFrozen",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "devFeeBpsLocked",
-      "outputs": [
-        {
-          "internalType": "bool",
-          "name": "",
-          "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
       "name": "devFeeMinted",
       "outputs": [
         {
@@ -1420,19 +1259,6 @@
     },
     {
       "inputs": [],
-      "name": "feeAuthority",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
       "name": "freezeAuthority",
       "outputs": [
         {
@@ -1454,13 +1280,6 @@
     {
       "inputs": [],
       "name": "freezeController",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "freezeDevFeeBps",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -1594,19 +1413,6 @@
       "type": "function"
     },
     {
-      "inputs": [],
-      "name": "lastDevFeeChangeRound",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
       "inputs": [
         {
           "internalType": "address",
@@ -1678,32 +1484,6 @@
         }
       ],
       "name": "nonces",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "pendingDevFeeBlock",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "pendingDevFeeBps",
       "outputs": [
         {
           "internalType": "uint256",
@@ -1799,19 +1579,6 @@
         }
       ],
       "name": "permit",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "newBps",
-          "type": "uint256"
-        }
-      ],
-      "name": "proposeDevFeeBps",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -1915,19 +1682,6 @@
         }
       ],
       "name": "setController",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "who",
-          "type": "address"
-        }
-      ],
-      "name": "setFeeAuthority",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
