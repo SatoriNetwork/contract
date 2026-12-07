@@ -1,7 +1,7 @@
 import { JsonRpcProvider, Log, formatEther } from 'ethers';
 import type Database from 'better-sqlite3';
 import { Config } from './config';
-import { engineIface, bountiesIface, rewardsIface, registryIface, gamesIface, votingIface, hubIface, legacyRewardsIface, TOPICS } from './abi';
+import { engineIface, bountiesIface, rewardsIface, registryIface, gamesIface, votingIface, hubIface, tokenIface, legacyRewardsIface, TOPICS } from './abi';
 import { deleteFromBlock, getMeta, setMeta } from './db';
 
 // The scan algorithm is a server-side port of the dapp's proven
@@ -109,6 +109,16 @@ export class Indexer {
       lastError: null,
       syncing: true,
     };
+    // `participated` came to databases already at the head (2026-12-07) and is
+    // kept from there on, not from the start: its reader asks about the current
+    // round, the version bump above would wipe every table and walk 13.8M
+    // blocks again for it, and a provider without archive logs (publicnode,
+    // Base's) refuses a fill behind the cursor. A database that starts over
+    // has it whole.
+    const from = getMeta(db, 'participatedFrom');
+    if (from === null || this.state.lastScannedBlock < Number(from)) {
+      setMeta(db, 'participatedFrom', String(this.state.lastScannedBlock + 1));
+    }
   }
 
   async start(): Promise<void> {
@@ -239,14 +249,14 @@ export class Indexer {
           ]],
           fromBlock: cursor, toBlock: chunkEnd,
         }),
-        // The hub rides on the rewards request: one getLogs takes both addresses.
+        // The token and the hub ride on the rewards request: one getLogs takes them all.
         this.provider.getLogs({
-          address: this.cfg.addresses.hub ? [this.cfg.addresses.rewards, this.cfg.addresses.hub] : this.cfg.addresses.rewards,
+          address: [this.cfg.addresses.rewards, this.cfg.addresses.token, ...(this.cfg.addresses.hub ? [this.cfg.addresses.hub] : [])],
           topics: [[
             TOPICS.referralPaid, TOPICS.referralSet,
             TOPICS.rewardSplit, TOPICS.delegatorRewardsAccrued, TOPICS.rewardsClaimed,
             TOPICS.roundBudgetFrozen, TOPICS.offchainBudgetSet, TOPICS.offchainShareSet,
-            TOPICS.merkleReserveBanked,
+            TOPICS.merkleReserveBanked, TOPICS.participated,
             TOPICS.predictionDelegated, TOPICS.predictionUndelegated, TOPICS.delegatePowerSynced,
             TOPICS.gameRoundWeight,
           ]],
@@ -299,6 +309,9 @@ export class Indexer {
   }
 
   private insertBatch(b: DecodedBatch): void {
+    const participated = this.db.prepare(
+      'INSERT OR REPLACE INTO participated (block, log_index, tx, user) VALUES (?,?,?,?)');
+    for (const r of b.participated) participated.run(...r);
     const scored = this.db.prepare(
       'INSERT OR REPLACE INTO prediction_scored (block, log_index, tx, user, game_id, round, correct, streak, scaled_weight) VALUES (?,?,?,?,?,?,?,?,?)');
     for (const r of b.scored) scored.run(...r);
@@ -424,6 +437,7 @@ interface DecodedBatch {
   nameUpdated: unknown[][];
   providerChanged: unknown[][];
   referralSet: unknown[][];
+  participated: unknown[][];
   ledger: unknown[][];
   roundBudget: unknown[][];
   offchainBudget: unknown[][];
@@ -435,7 +449,7 @@ interface DecodedBatch {
   voteMoved: unknown[][];
 }
 const emptyBatch = (): DecodedBatch => ({
-  scored: [], made: [], funded: [], poolState: [], cleaned: [], referral: [], referralSet: [],
+  scored: [], made: [], funded: [], poolState: [], cleaned: [], referral: [], referralSet: [], participated: [],
   ledger: [], roundBudget: [], offchainBudget: [], offchainShare: [], reserveBanked: [], delegation: [],
   voided: [], unrecoverable: [], displaced: [],
   streamCreated: [], namedAdapterSet: [], namedStreamCreated: [],
@@ -450,7 +464,7 @@ const countBatch = (b: DecodedBatch) =>
   b.streamCreated.length + b.namedAdapterSet.length + b.namedStreamCreated.length + b.streamValue.length +
   b.gameCreated.length + b.gameNameUpdated.length + b.gameAuthorityTransferred.length +
   b.streakThreshold.length + b.curveConfig.length + b.namedCounter.length + b.roundWeight.length +
-  b.nameUpdated.length + b.providerChanged.length + b.referralSet.length +
+  b.nameUpdated.length + b.providerChanged.length + b.referralSet.length + b.participated.length +
   b.ledger.length + b.roundBudget.length + b.offchainBudget.length + b.offchainShare.length +
   b.reserveBanked.length + b.delegation.length +
   b.voted.length + b.gameApproved.length + b.voteMoved.length;
@@ -590,6 +604,9 @@ function decodeInto(
     } else if (t0 === TOPICS.offchainShareSet) {
       const a = rewardsIface.decodeEventLog('OffchainShareSet', log.data, log.topics);
       batch.offchainShare.push([...head, Number(a.roundSet), Number(a.bps)]);
+    } else if (t0 === TOPICS.participated) {
+      const a = tokenIface.decodeEventLog('Participated', log.data, log.topics);
+      batch.participated.push([...head, String(a.user).toLowerCase()]);
     } else if (t0 === TOPICS.merkleReserveBanked) {
       const a = hubIface.decodeEventLog('MerkleReserveBanked', log.data, log.topics);
       batch.reserveBanked.push([...head, Number(a.fromRound), Number(a.throughRoundExclusive),

@@ -121,7 +121,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
                 The weight your predictions carry: your own SATORI balance plus any prediction power
                 delegated to you, minus any you&apos;ve delegated away. More power means a bigger share of
                 each round&apos;s rewards.
-                {!data.hasParticipated && (
+                {farming.balancePending && (
                   <>{' '}Your balance counts from the round after your first prediction.</>
                 )}
                 {(() => {

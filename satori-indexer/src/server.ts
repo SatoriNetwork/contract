@@ -1,8 +1,8 @@
 import express from 'express';
 import type Database from 'better-sqlite3';
 import { Indexer } from './indexer';
-import { leaderboard, sentiment, bountyPairs, referrals, referredBy, predictionOutcomes, lastPredictions, streams, streamValues, games, gameVotes, namedAdapterId, curveConfig, rewardsLedger, roundBudget, offchainBudget, delegation } from './views';
-import { EVENT_TABLES } from './db';
+import { leaderboard, sentiment, bountyPairs, referrals, referredBy, participated, predictionOutcomes, lastPredictions, streams, streamValues, games, gameVotes, namedAdapterId, curveConfig, rewardsLedger, roundBudget, offchainBudget, delegation } from './views';
+import { EVENT_TABLES, getMeta } from './db';
 
 // Read-only JSON API. Public data, GET-only, permissive CORS (the dapp is a
 // static site on another origin). No keys, no state mutation.
@@ -43,6 +43,8 @@ export function makeServer(
       lastScannedBlock: indexer.state.lastScannedBlock,
       head: indexer.state.head,
       syncing: indexer.state.syncing,
+      // `participated` holds the token's marks from this block on.
+      participatedFrom: Number(getMeta(db, 'participatedFrom')),
       lastError: indexer.state.lastError,
       // False when REGISTRY_ADDRESS is unset. Published so a consumer can tell
       // "no streams on this chain" from "this indexer was never pointed at the
@@ -220,6 +222,12 @@ export function makeServer(
     const a = req.params.address;
     if (!/^0x[0-9a-fA-F]{40}$/.test(a)) { res.status(400).json({ error: 'bad address' }); return; }
     res.json(referredBy(db, a));
+  });
+
+  app.get('/participated/:address', (req, res) => {
+    const a = req.params.address;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(a)) { res.status(400).json({ error: 'bad address' }); return; }
+    res.json(participated(db, a));
   });
 
   return app;

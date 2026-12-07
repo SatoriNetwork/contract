@@ -141,9 +141,11 @@ export const gamesIface = iface('SatoriGames', [
   'GameAuthorityTransferred',
 ]);
 
-// Minimal read surface for boot-time config.
+// The boot-time read, and the mark the token leaves at a wallet's first stake or
+// prediction.
 export const tokenIface = new Interface([
   'function deploymentBlock() view returns (uint256)',
+  SIGNATURES.SatoriToken.Participated.signature,
 ]);
 
 // Each round's off-chain reserve, as the hub banked it.
@@ -178,6 +180,7 @@ export const TOPICS = {
   offchainShareSet: rewardsIface.getEvent('OffchainShareSet')!.topicHash,
   offchainBudgetSet: legacyRewardsIface.getEvent('OffchainBudgetSet')!.topicHash,
   merkleReserveBanked: hubIface.getEvent('MerkleReserveBanked')!.topicHash,
+  participated: tokenIface.getEvent('Participated')!.topicHash,
   predictionDelegated: rewardsIface.getEvent('PredictionDelegated')!.topicHash,
   predictionUndelegated: rewardsIface.getEvent('PredictionUndelegated')!.topicHash,
   delegatePowerSynced: rewardsIface.getEvent('DelegatePowerSynced')!.topicHash,

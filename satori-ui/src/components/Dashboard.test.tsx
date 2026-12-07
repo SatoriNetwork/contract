@@ -8,8 +8,9 @@ import type { DashboardData } from '../hooks/useDashboard';
 /// would be false for a wallet whose prediction power is delegated, which
 /// cannot predict itself.
 
+let mockBalancePending = false;
 jest.mock('../hooks/useFarmingThreshold', () => ({
-  useFarmingThreshold: () => ({ threshold: null, power: null, below: false }),
+  useFarmingThreshold: () => ({ threshold: null, power: null, below: false, balancePending: mockBalancePending }),
 }));
 jest.mock('../hooks/useDeploymentRound', () => ({
   useDeploymentRound: () => 20000,
@@ -66,15 +67,17 @@ describe('the dashboard says nothing of locking', () => {
   });
 });
 
-describe('the balance of a wallet the token has not marked yet', () => {
+describe('a balance that is not in its wallet\'s power yet', () => {
   const LINE = 'Your balance counts from the round after your first prediction.';
 
-  it('one line says when it starts to count', () => {
-    show({ hasParticipated: false, predictionPower: '0.0' });
+  it('one line says when it starts to count, through the round of that prediction', () => {
+    mockBalancePending = true;
+    show({ hasParticipated: true, predictionPower: '0.0' });
     expect(powerTip()).toHaveTextContent(LINE);
   });
 
-  it('marked: nothing to add', () => {
+  it('counted: nothing to add', () => {
+    mockBalancePending = false;
     show({ hasParticipated: true });
     expect(powerTip()).not.toHaveTextContent(LINE);
   });

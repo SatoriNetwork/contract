@@ -574,3 +574,19 @@ export function delegation(db: Database.Database, account: string) {
     inboundPowerWei: inbound?.p ?? '0',
   };
 }
+
+/// The wallet's latest mark by the token, and `round`: the round of the
+/// prediction that marked it, null when a stake did. That one prediction the
+/// engine judged against the farming threshold on the wallet's whole balance
+/// (SatoriEngine._predictMultipleWithPayloads, `first`), a judgement no view
+/// of the contracts returns.
+export function participated(db: Database.Database, account: string) {
+  const address = account.toLowerCase();
+  const row = db.prepare(`
+    SELECT p.block AS block, p.tx AS tx,
+           (SELECT m.round FROM prediction_made m WHERE m.predictor = p.user AND m.tx = p.tx LIMIT 1) AS round
+    FROM participated p WHERE p.user = ?
+    ORDER BY p.block DESC, p.log_index DESC LIMIT 1
+  `).get(address) as { block: number; tx: string; round: number | null } | undefined;
+  return { address, block: row?.block ?? null, tx: row?.tx ?? null, round: row?.round ?? null };
+}

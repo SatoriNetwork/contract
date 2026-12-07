@@ -502,6 +502,21 @@ export function indexerDelegation(address: string): Promise<IndexerDelegation | 
   });
 }
 
+export interface IndexerParticipated {
+  /// The round of the prediction that marked the wallet (the token's
+  /// `Participated`); null when a stake marked it, or nothing has.
+  round: number | null;
+}
+
+export function indexerParticipated(address: string): Promise<IndexerParticipated | null> {
+  const path = `/participated/${address.toLowerCase()}`;
+  return tryIndexer(path, async (b) => {
+    const r = await fetchJson<Record<string, unknown>>(`${b}${path}`);
+    if (r == null || !('round' in r)) throw new Error('bad participated shape');
+    return { round: r.round == null ? null : Number(r.round) };
+  });
+}
+
 /// The payable budget `round` froze on its first touch; null when nothing has
 /// touched it yet (the caller computes the projection) or on any failure.
 export async function indexerRoundBudget(round: number): Promise<bigint | null> {

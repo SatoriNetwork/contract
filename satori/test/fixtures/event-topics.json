@@ -186,5 +186,11 @@
       "signature": "event MerkleReserveBanked(uint256 cumulative, uint256 perRound, uint256 fromRound, uint256 throughRoundExclusive)",
       "topic": "0xe1b25a85049cad0e8fc8c9f9654da92e970cd8b0997db3e5865b0b1381234f4e"
     }
+  },
+  "SatoriToken": {
+    "Participated": {
+      "signature": "event Participated(address indexed user)",
+      "topic": "0xfc0c6882e809c82f8fa6c478ce54548224c18a9ad203f3693ce8f61ca82c55ad"
+    }
   }
 }

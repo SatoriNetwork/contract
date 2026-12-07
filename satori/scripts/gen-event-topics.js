@@ -35,6 +35,7 @@ const CONSUMED = {
   SatoriGames: ['GameCreated', 'GameNameUpdated', 'GameAuthorityTransferred'],
   SatoriAirdrop: ['AirdropAllocated', 'AirdropClaimed'],
   SatoriHub: ['MerkleReserveBanked'],
+  SatoriToken: ['Participated'],
 };
 
 const ARTIFACTS = path.join(__dirname, '..', 'artifacts', 'contracts');

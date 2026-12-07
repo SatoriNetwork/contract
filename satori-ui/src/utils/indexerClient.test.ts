@@ -8,6 +8,7 @@ import {
   indexerDelegation,
   indexerRoundBudget,
   indexerLastPredictions,
+  indexerParticipated,
 } from './indexerClient';
 import { getAddress } from 'ethers';
 import { getAddresses, DEFAULT_CHAIN_ID } from '../contracts/addresses';
@@ -226,6 +227,20 @@ test('indexerDelegation maps an absent delegate to null and the inbound power to
   configureIndexer();
   mockFetch([READY, { match: '/delegation/', body: { delegate: null, activationRound: null, inboundPowerWei: '0' } }]);
   expect(await indexerDelegation(ADDR(1))).toEqual({ delegate: null, activationRound: null, inboundPower: BigInt(0) });
+});
+
+test('indexerParticipated gives the round of the prediction that marked the wallet, null for a stake, and no answer without the route', async () => {
+  configureIndexer();
+  mockFetch([READY, { match: '/participated/', body: { address: ADDR(1).toLowerCase(), block: 9, tx: '0xb1', round: 20796 } }]);
+  expect(await indexerParticipated(ADDR(1))).toEqual({ round: 20796 });
+
+  configureIndexer();
+  mockFetch([READY, { match: '/participated/', body: { address: ADDR(1).toLowerCase(), block: 9, tx: '0xa1', round: null } }]);
+  expect(await indexerParticipated(ADDR(1))).toEqual({ round: null });
+
+  configureIndexer();
+  mockFetch([READY, { match: '/participated/', status: 404, body: { error: 'not found' } }]);
+  expect(await indexerParticipated(ADDR(1))).toBeNull();
 });
 
 test('indexerRoundBudget is null for a round nothing has touched yet, so the caller computes it', async () => {

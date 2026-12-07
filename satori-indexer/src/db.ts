@@ -277,6 +277,18 @@ export function openDb(dbPath: string): Database.Database {
     );
     CREATE INDEX IF NOT EXISTS idx_referral_set_ref ON referral_set (referral);
 
+    -- The token marks a wallet at its first stake or prediction, and again after
+    -- a cleared mark. Participated carries the wallet alone: the round of a
+    -- prediction that marked it is its prediction_made row of the same tx.
+    CREATE TABLE IF NOT EXISTS participated (
+      block     INTEGER NOT NULL,
+      log_index INTEGER NOT NULL,
+      tx        TEXT NOT NULL,
+      user      TEXT NOT NULL,
+      PRIMARY KEY (block, log_index)
+    );
+    CREATE INDEX IF NOT EXISTS idx_participated_user ON participated (user, block DESC, log_index DESC);
+
     -- ── The stream registry ────────────────────────────────────────────────
     -- Serves two unrelated consumers: the dapp's "my streams" view, which
     -- cannot list adapter streams without knowing who created them, and the
@@ -520,6 +532,7 @@ export const EVENT_TABLES = [
   'bounty_cleaned',
   'referral_paid',
   'referral_set',
+  'participated',
   'unclaimed_ledger',
   'round_budget',
   'offchain_budget',
