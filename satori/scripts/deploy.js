@@ -575,7 +575,7 @@ async function main() {
     //    which produced a stack with no off-chain claim channel at all — and
     //    `setSatoriMerkle` is write-once, so it could not be added later without
     //    redeploying the whole stack. A rehearsal missing a piece of the system is
-    //    not a rehearsal of the system. It is unconditional now (owner, 2026-09-03).
+    //    not a rehearsal of the system. It is unconditional now.
     //
     //    ROOT_PUBLISHER is therefore a choice of PUBLISHER, never a switch for
     //    whether the channel exists. Unset, it starts on the deployer exactly like
@@ -613,7 +613,7 @@ async function main() {
     await (await rewards.setCapabilities(launchBitmap)).wait();
 
     // 7.6. reward split at launch: half of each round's predictor emission goes
-    // to the off-chain Merkle channel, half stays on chain (owner, 2026-10-26).
+    // to the off-chain Merkle channel, half stays on chain.
     // Merkle is wired in step 7, which E2 requires before the share goes above 0.
     // emissionSplitAuthority is unset, so it falls to the admin, the deployer.
     console.log(`Setting the reward split: ${OFFCHAIN_SHARE_BPS / 100}% off chain...`);
@@ -624,7 +624,7 @@ async function main() {
     }
 
     // 8a. GOVERNANCE INSTRUMENT: holder voting by balance proof, deployed as
-    // part of the stack so no chain ships without it (owner, 2026-09-15). It
+    // part of the stack so no chain ships without it. It
     // holds authority over nothing (docs/design/authority-map.md 10b).
     //
     //   ACTIVATION_WINDOW_BLOCKS  [default 256]     proof governor, ~8.5 min on Base

@@ -1,7 +1,7 @@
 # Adapter games do not earn from the mint — intended and permanent
 
-**Found:** 2026-08-20, chasing an owner challenge to an overstated risk claim.
-**Status:** **DECIDED 2026-08-20 — intended and permanent.** Owner's ruling. Not a
+**Found:** 2026-08-20, checking an overstated risk claim.
+**Status:** **DECIDED 2026-08-20 — intended and permanent.** Not a
 defect; the code was right and four documents were wrong.
 
 ## The decision

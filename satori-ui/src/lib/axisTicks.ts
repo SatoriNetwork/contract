@@ -4,7 +4,7 @@
 // looks right and stays. But with no explicit ticks, Recharts labels that
 // PADDED range — so a stream whose values are all 0 and 1 showed an axis
 // reading -0.1 and 1.1, two numbers the data never took and never could
-// (a prediction count cannot be negative or fractional). Owner, 2026-08-22.
+// (a prediction count cannot be negative or fractional).
 //
 // The fix is to keep the padding and label the real thing: the low, the high,
 // and where it is now.

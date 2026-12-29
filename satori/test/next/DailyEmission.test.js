@@ -4,7 +4,7 @@ const { loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
 const { deploySatoriFixtureNoFee } = require("../fixtures");
 const { ONE, BASE, rewardsSigner, issueTo, issueBelow, advanceRound, eventsNamed } = require("./emissionHelpers");
 
-// Owner ruling 2026-10-27: the same issuance-indexed decay, stepping every
+// The schedule: the same issuance-indexed decay, stepping every
 // round's worth from day 1, by 1 − base/2,900,000, so lifetime emission
 // approaches 2,900,000 (4,000,000 with the 1.1M airdrop).
 const LIFETIME = ethers.parseEther("2900000");

@@ -12,7 +12,7 @@ import { getChainConfig, DEFAULT_CHAIN_ID } from '../contracts/addresses';
 // A module variable dies with the page, so EVERY load started at null, and
 // `toElapsedRound` fell back to returning the raw chain round. The dashboard
 // therefore rendered "Current Round 41373" for the first frames of every visit
-// before snapping to 1 (owner, 2026-08-21). The value was already in
+// before snapping to 1. The value was already in
 // localStorage the whole time; nothing could read it before first paint.
 //
 // `chainCache` persists `immutable` entries under a chain-namespaced key, so

@@ -1,5 +1,5 @@
 // A daily game takes one prediction per round, with no clock-hour wait across the
-// round boundary (M22 reverted by the owner, 2026-10-25). The cost, accepted: on a
+// round boundary (M22 was reverted). The cost, accepted: on a
 // daily game over an hourly non-named stream that goes quiet, a third prediction
 // displaces the older, unresolved one without scoring it.
 

@@ -92,7 +92,7 @@ closes loading, it can allocate whatever remains under `AIRDROP_TOTAL_SUPPLY`
 (1,100,000) to any address, claimable from that block. `loadAirdropBatch`
 refuses a batch past the cap (`BudgetExceeded`), so an over-allocation never
 loads. Finalize opens nothing (claims are live on load); it ends the role's power
-(`airdrop-claim-at-finalize.md`; owner, 2026-10-23).
+(`airdrop-claim-at-finalize.md`; 2026-10-23).
 
 **`admin`** keeps everything else:
 
@@ -282,7 +282,7 @@ is nothing to point a recall at.
   again if the role is ever given to a plain EOA.
 - **`marketingFeeRecipient` likewise** — self-rotating only. Same resolution,
   lower stakes.
-- **`finalizeAirdropLoading` stays loader-only** (owner, 2026-09-12, as
+- **`finalizeAirdropLoading` stays loader-only** (decided 2026-09-12, as
   admin-only; the role moved to `SatoriAirdrop` on 2026-10-07). Finalize closes
   loading for good; claims are live on load (2026-10-23). It is the natural end of the loader's own one-time job
   rather than the destruction of a standing office, and it cannot steal. See

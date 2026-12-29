@@ -8,7 +8,7 @@ const {
   currentRound, atRound, advanceRound, eventsNamed,
 } = require("./emissionHelpers");
 
-// Owner ruling 2026-10-27: a step every round's worth from day 1, by
+// The schedule: a step every round's worth from day 1, by
 // 1 − BASE/2,900,000. Rows 1-5 and the lifetime were computed by an independent
 // script (Python integers, the same truncation), not by the helper they check.
 const SPEC_LADDER = [
@@ -229,8 +229,8 @@ describe("SatoriHub — issuance-indexed emission schedule", function () {
       expect(await hub.emissionCeiling()).to.equal(c);
     });
 
-    // Owner ruling 2026-10-14: "we're never going to end emission and if we do have to end it we
-    // can just set it to dust": there is no one-way end. Dust steps can truncate the rate to 0
+    // Emission never ends for good, at most it is set to dust:
+    // there is no one-way end. Dust steps can truncate the rate to 0
     // wei, and that is not for good: the holder's later ratio above 1.0 arms a step again, which
     // takes the rate up from 1 wei.
     it("a rate wound down to 0 is not ended for good: the holder's ratio of 2 steps it up again from 1 wei", async function () {

@@ -87,7 +87,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
       {/* Round + Power + Claimable, in one row. */}
       <div className="grid grid-cols-3 gap-3">
         {/* Round, not Balance. Swapped with the "Today's status" row below
-            (owner, 2026-08-03): the round is what you look for on opening the
+            since the round is what you look for on opening the
             app, and the balance is already a tap away in any wallet. The CARDS
             did not move — only what each one says. */}
         <StatCard
@@ -108,7 +108,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
         <StatCard
           label={
             <>
-              {/* "Power", not "Prediction Power" (owner, 2026-08-04). The full
+              {/* "Power", not "Prediction Power". The full
                   term stays in the tip below; the box title just has to label
                   the number, and the short word survives a narrow column. */}
               <span className="truncate">Power</span>
@@ -243,7 +243,7 @@ export function Dashboard({ data, onClaim, claiming, claimError, claimSuccess }:
 
       {/* Refer a friend: the same invite link as the Refer tab, surfaced here so
           predict / claim / refer are all reachable without switching tabs.
-          Sits directly under the Claim card (owner, 2026-08-04) rather than at
+          Sits directly under the Claim card rather than at
           the foot of the page, where it was below every other section. Note it
           renders unconditionally while the Claim card above it does not, so on
           a zero balance this becomes the first card after the stat row. */}

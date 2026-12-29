@@ -9,7 +9,7 @@
 //   1. one entry per key, so N components asking the same question cost one call
 //   2. staleness decided per class, not by one global TTL
 //   3. in-flight sharing, so a burst on cold load collapses to one request
-//   4. explicit refresh that bypasses everything, because the owner asked for it
+//   4. explicit refresh that bypasses everything, so a fresh read can always be forced
 //
 // It is deliberately NOT a general query library. The whole value here is the
 // map, and the map does not transfer to a library any more cheaply than it

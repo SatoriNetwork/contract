@@ -219,7 +219,7 @@ describe("SatoriHub — emission ratio lever", function () {
       expect(await hub.emissionCeiling()).to.be.lt(await token.rewardCeiling());
     });
 
-    it("ratio 0 reverts and leaves the schedule untouched (owner ruling 2026-10-14)", async function () {
+    it("ratio 0 reverts and leaves the schedule untouched", async function () {
       const e0 = await hub.emission();
       await expect(hub.connect(admin).setEmissionRatio(0n))
         .to.be.revertedWithCustomError(hub, "BadInput");

@@ -1,6 +1,6 @@
 // The axis must label values the data actually took.
 //
-// Owner, 2026-08-22: the predictions chart read -0.1 to 1.1 on the y-axis for a
+// The predictions chart read -0.1 to 1.1 on the y-axis for a
 // series of 0s and 1s. Both numbers are impossible for a prediction count, and
 // they came from the 10% domain padding rather than the data.
 import { valueTicks } from './axisTicks';

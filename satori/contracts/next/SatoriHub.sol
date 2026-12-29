@@ -50,7 +50,7 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     // booked on them) crosses `nextStepAt`,
     // the rate is multiplied by `ratioWad` (clamped at ROUND_REWARD_BUDGET) and
     // the next threshold moves STEP_ROUNDS × the new rate further out. The first
-    // threshold is FLAT_ROUNDS × base. Defaults (owner ruling 2026-10-27): one
+    // threshold is FLAT_ROUNDS × base. Defaults: one
     // round's worth each, and a ratio of 1 − base/2,900,000, so at full pace the
     // rate falls 0.0292% a round and lifetime emission approaches 2,900,000.
     //
@@ -320,7 +320,7 @@ contract SatoriHub is IEngineGateway, ISatoriCore, IMerkleLaneView, ITransferHoo
     ///         the current or next round's rate. 1e18 stops steps entirely.
     ///         Below MIN_EMISSION_RATIO (0.001) reverts, so a mistyped `1` (wei,
     ///         meant as 1.0) cannot zero the rate in one step. There is no
-    ///         one-way end (owner ruling 2026-10-14): dust steps can truncate the
+    ///         one-way end: dust steps can truncate the
     ///         rate to 0 wei, and a later ratio above 1e18 arms a step again at
     ///         what is issued, which `_applySteps` takes up from 1 wei.
     ///         Leaving 1e18 re-bases the threshold to `issued + STEP_ROUNDS ×

@@ -44,7 +44,7 @@
 //   C  authority = SPLITTER_AUTHORITY_C,  threshold = default (90%)
 //   B  authority = SPLITTER_AUTHORITY_B,  threshold = 60%
 //        Above either leaf's 50%, so moving B's slot in A takes both leaves
-//        (owner, 2026-10-29; it was 10%, which let either leaf move it alone).
+//        (at 10% either leaf could move it alone).
 //
 // The two authorities are SEPARATE ENV VARS on purpose: `authority` is per-node
 // state on the contract (constructor arg -> `authority`), so each branch can be

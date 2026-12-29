@@ -1,5 +1,5 @@
 // A binary game-round pays its whole slice P to its right predictions, by weight
-// (the owner, 2026-11-27: a wrong prediction's share goes to those that were right).
+// (a wrong prediction's share goes to those that were right).
 //
 // The engine scores each prediction on the values after its own hour, so on a
 // game other than a Sentiment game an UP at 01:00 and a DOWN at 13:00 can both be
@@ -194,7 +194,7 @@ describe("Binary game slice: a game-round pays its whole slice to its right pred
     expect(await engine.streaks(alice.address, gid)).to.equal(4n);
   });
 
-  // The owner, 2026-11-29, on one more record per wallet and game for a held win ("Yes add it"):
+  // Why a wallet has one more record per game, for a held win:
   // a wallet that predicts every day before the day's value needs its slot back before its
   // round is decided. The win moves to the wallet's third record, for its payment only, and is
   // paid in full once the round is decided: never on the right weight so far.

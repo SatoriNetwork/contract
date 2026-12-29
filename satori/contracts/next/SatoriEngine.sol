@@ -149,7 +149,7 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
     mapping(address => Still) internal _still;
 
     /// A game that is not a Sentiment game pays its round's slice to its right
-    /// predictions alone (the owner, 2026-11-27). `_hourWeight[game][hour]` is
+    /// predictions alone. `_hourWeight[game][hour]` is
     /// the weight predicted in that hour, UP in the high half, as rewards keeps
     /// a round's (`totalWeightPacked`): all of an hour's predictions are scored
     /// on the same two values, so one side of it is right.
@@ -1236,7 +1236,7 @@ contract SatoriEngine is ISatoriEngineView, ISatoriEngineNamed, SatoriUUPS {
         //   plain   everything else — anchored to the predictor's own hour;
         //           the target is the first sample at least the game's target
         //           (less the fixed 30-minute allowance) after it. UNIFORM
-        //           across fine and coarse cadences (owner, 2026-09-08): a
+        //           across fine and coarse cadences: a
         //           next-sample rule for coarse streams was briefly shipped
         //           and reverted — without PredictExpired it allowed a
         //           prediction placed just before a scheduled post to score

@@ -1,5 +1,5 @@
-// One-off upgrade of a live stack to the per-round emission step (owner ruling
-// 2026-10-27: FLAT_ROUNDS = STEP_ROUNDS = 1, default ratio 1 − base/2,900,000).
+// One-off upgrade of a live stack to the per-round emission step
+// (FLAT_ROUNDS = STEP_ROUNDS = 1, default ratio 1 − base/2,900,000).
 //
 //   ADDRESS_BOOK=deployments/baseSepolia.json SIGNER_KEYS=0x..,0x..,0x.. \
 //     [EXECUTE=1] npx hardhat run scripts/upgrade-daily-emission.js --network baseSepolia

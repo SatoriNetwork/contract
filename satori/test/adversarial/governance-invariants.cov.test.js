@@ -14,8 +14,8 @@
  *     ROUND_REWARD_BUDGET × roundsElapsed)" is the core solvency law.
  *  - "No owner. No admin role. ... No setRewardRate, no setRoundDuration,
  *     no setStreakCurve." The economic params are hard-coded constants with
- *     NO setter, by anyone — with ONE bounded exception by owner ruling
- *     2026-10-12: the hub's emission step multiplier (`setEmissionRatio`).
+ *     NO setter, by anyone — with ONE bounded exception:
+ *     the hub's emission step multiplier (`setEmissionRatio`).
  *  - The platform fee is reduce-only and strictly decreasing, and the
  *     schedule never raises it back above a manual sub-floor reduction.
  *  - The fee RATE authority is the single admin role; the fee RECIPIENT is

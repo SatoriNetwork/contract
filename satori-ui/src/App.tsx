@@ -1043,7 +1043,7 @@ function App() {
                   // Order follows the order we expect behaviours to be taken, not
                   // feature importance: far more people will delegate their prediction
                   // power from the Leaderboard than will burn tokens to Vote, so
-                  // Leaderboard comes first (owner, 2026-08-22).
+                  // Leaderboard comes first.
                   // Labels: referral = "Refer", streams = "Vote", delegation = "Advanced".
                   'dashboard', 'referral', 'leaderboard', 'streams', 'history', 'delegation', 'bounties',
                   // Holder voting exists only on chains with a deployed

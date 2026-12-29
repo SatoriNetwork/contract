@@ -67,7 +67,7 @@ describe('StreakMeter bar marker', () => {
     expect(screen.getByTestId('streak-bar-marker')).toBeInTheDocument();
   });
 
-  // Owner, 2026-08-14: it used to disappear once cleared, on the theory that a
+  // It used to disappear once cleared, on the theory that a
   // cleared bar is an answered question. It is not. The bar is ADAPTIVE — it
   // tracks the field and moves on its own — so "how far above it am I" is live
   // information about how much slack there is before a single loss drops the
@@ -97,7 +97,7 @@ describe('StreakMeter bar marker', () => {
 
 // The tick says WHERE the bar is. It cannot say WHAT it is, and the number is the
 // thing a player actually wants when deciding whether this prediction is worth
-// making (owner, 2026-08-14).
+// making.
 //
 // The meter stays wordless AT REST — that part of the original design holds. The
 // objection recorded against a tooltip was that "a hover explanation is invisible
